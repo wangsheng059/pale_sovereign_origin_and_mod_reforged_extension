@@ -42,6 +42,9 @@ const AIM: u32 = 1 << 30;
 pub(crate) struct HandGrant {
     perks: u32,
     slay: [u8; 4],
+    own: i8,
+    discount: i8,
+    percent: bool,
 }
 
 impl HandGrant {
@@ -61,7 +64,29 @@ impl HandGrant {
             }
         }
         let slay = std::array::from_fn(|i| row["slay"][i].as_u64().unwrap_or(0).min(255) as u8);
-        Self { perks, slay }
+        let own = row["own"].as_i64().unwrap_or(0).clamp(-120, 120) as i8;
+        let discount = row["discount"].as_i64().unwrap_or(0).clamp(-100, 100) as i8;
+        let percent = row["pct"].as_i64() == Some(1);
+        Self {
+            perks,
+            slay,
+            own,
+            discount,
+            percent,
+        }
+    }
+
+    // The client already discounts the primary attack. Only synthesized
+    // mastery and slay actions need the post-rounding item modifier here.
+    fn net_fatigue(self, cost: i16) -> i16 {
+        let mut delta = i16::from(self.discount);
+        if cost <= 0 || delta == 0 {
+            return cost;
+        }
+        if self.percent {
+            delta = delta.signum() * ((cost * delta.abs() + 50) / 100).max(1);
+        }
+        (cost - delta).max(0)
     }
 }
 
@@ -161,14 +186,14 @@ impl FlatActor {
                 1.0
             };
             self.active_skill_fat_cost_f32_with_add(
-                f32::from(fat) * scale,
+                (f32::from(fat) + f32::from(self.hand_grant.own)).max(0.0) * scale,
                 self.skill_fat_add.into(),
             )
         };
         self.skill_slots[n] = SkillSlot {
             ssid: id,
             ap_cost: ap.min(12) as i8,
-            fat_cost: fatigue.min(120) as i8,
+            fat_cost: self.hand_grant.net_fatigue(fatigue).min(120) as i8,
             min_r: i8::from(range > 0),
             max_r: range,
             hit_bonus: 0,

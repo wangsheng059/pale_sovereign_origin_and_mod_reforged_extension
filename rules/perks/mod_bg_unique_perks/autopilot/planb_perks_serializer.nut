@@ -1466,7 +1466,7 @@ F.serializeActorSkillsJson <- function( _ctx )
                         if (sIt.isWeaponType(::Const.Items.WeaponType.Axe)) swMeta = swMeta | 1;
                         if (sIt.isWeaponType(::Const.Items.WeaponType.Cleaver)) swMeta = swMeta | 2;
                     }
-                    if (ohItemSk != null && !::MSU.isNull(ohItemSk) && sIt == ohItemSk)
+                    if (ohItemSk != null && !::MSU.isNull(ohItemSk) && ::MSU.isEqual(sIt,ohItemSk))
                     {
                         swMeta = swMeta | 4;
                         if (offTrUnspent && aap == 0 && skCnt < 24)

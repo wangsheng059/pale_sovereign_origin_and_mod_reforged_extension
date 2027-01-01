@@ -57,7 +57,7 @@ def offline_helpers(body):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front", "roles", "roster", "tack", "air", "paths", "nets", "souls", "spares", "rings", "tame", "metal"])
+    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front", "roles", "roster", "tack", "air", "paths", "nets", "souls", "spares", "rings", "tame", "metal", "hands"])
     parser.add_argument("--label", required=True)
     parser.add_argument("--directory", type=Path, default=OUT)
     parser.add_argument("--match", default=".")

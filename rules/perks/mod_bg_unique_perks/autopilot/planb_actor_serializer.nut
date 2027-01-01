@@ -1678,9 +1678,9 @@ F.serializeActorBagJson <- function( _ctx )
                 else if (bKind == 5) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 3; }
                 else if (bIs2H == 1) { bAp = 6; bFat = 15; }
                 local bfl = (bIs2H ? 1 : 0) | (bIsRng ? 2 : 0) | (hgLoaded ? 4 : 0) | (bKind == 4 ? 8 : 0) | (isTSpear ? 64 : 0);
-                local bGrant="{}";
-                try { bGrant=this.handGrantJson(u,bi,grantPlan); } catch (ignoreItemGrant) {}
-                if (bi.isWeaponType(::Const.Items.WeaponType.Bow)) bfl = bfl | 16;
+                local bGrant="{}", quote={ap=null,fat=null,reduce=null};
+                try { bGrant=this.handGrantJson(u,bi,grantPlan,false,quote); } catch (ignoreItemGrant) {}
+                if (bi.isWeaponType(::Const.Items.WeaponType.Bow)) bfl = bfl | 20; // Bows are ready without a reload.
                 if (bi.isWeaponType(::Const.Items.WeaponType.Crossbow)) bfl = bfl | 32;
                 if ((bfl & 48)!=0 || bKind==4)
                 {
@@ -1702,6 +1702,13 @@ F.serializeActorBagJson <- function( _ctx )
                             bFat=(bfl & 32)!=0 ? 5 : 15;
                         }
                     } catch (ignoreReserve) {}
+                }
+                if (quote.ap!=null) bAp=quote.ap;
+                if (quote.fat!=null && (bKind==4 || (bfl & 48)!=0 || bIsRng==0)) bFat=quote.fat;
+                if (quote.reduce!=null && bFat>0)
+                {
+                    local r=quote.reduce, discount=::BBFusion.value(r.Stats,"FAT");
+                    bFat=::Math.max(0,bFat-(r.Version>=3?discount: ::BBFusion.change(bFat,discount)));
                 }
                 local bTypes = 0, bReach = -1;
                 try { bTypes = this.weaponTypeBits(bi); } catch (eBTy) {}

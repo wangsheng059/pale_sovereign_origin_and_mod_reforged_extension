@@ -377,7 +377,7 @@ F.MainAttackByScript <- {
     dagger = [4, 6], knife = [4, 5],
     longsword = [6, 13], rhomphaia = [6, 13], warbrand = [6, 13], rf_greatsword = [5, 12], rf_two_handed_falchion = [6, 11],
     two_handed_saif = [6, 14], two_handed_mace = [6, 14], two_handed_wooden_hammer = [6, 13], two_handed_wooden_flail = [5, 13],
-    woodcutters_axe = [5, 15], hooked_blade = [6, 14], broken_bladed_pike = [6, 14], pitchfork = [6, 12], warfork = [6, 12],
+    rf_battle_axe = [4, 15], woodcutters_axe = [5, 15], hooked_blade = [6, 14], broken_bladed_pike = [6, 14], pitchfork = [6, 12], warfork = [6, 12],
     rf_reinforced_wooden_poleflail = [6, 13]
 };
 
@@ -641,7 +641,7 @@ F.weaponGrantPlan <- function(actor)
     return plan;
 };
 
-F.handGrantJson <- function(actor, item, plan, held=false)
+F.handGrantJson <- function(actor, item, plan, held=false, quote=null)
 {
     local skills=actor.getSkills(), added=[], groups=[], fields={};
     if (plan!=null)
@@ -673,7 +673,38 @@ F.handGrantJson <- function(actor, item, plan, held=false)
     }
     if (item!=null && item!=-1)
     {
-        local wt=::Const.Items.WeaponType;
+        local wt=::Const.Items.WeaponType, cp=actor.getCurrentProperties();
+        local own=item.m.FatigueOnSkillUse;
+        if (own>0 && cp.IsProficientWithHeavyWeapons) own=0;
+        if (own!=0) fields.own <- own;
+        // BBFusion's weapon FAT roll applies after the game's rounding, unlike FatigueOnSkillUse.
+        local bbf="BBFusion" in ::getroottable() ? ::BBFusion.field(item,"BBF",null) : null;
+        if (bbf!=null && bbf.Kind=="weapon")
+        {
+            local reduction=::BBFusion.value(bbf.Stats,"FAT");
+            if (reduction!=0)
+            {
+                fields.discount <- reduction;
+                if (bbf.Version<3) fields.pct <- 1;
+                if (quote!=null) quote.reduce=bbf;
+            }
+        }
+        if (quote!=null)
+        {
+            local spec=null, raw=0;
+            if (item.isWeaponType(wt.Bow)) { spec="perk.mastery.bow"; raw=14; }
+            else if (item.isWeaponType(wt.Crossbow) || item.isWeaponType(wt.Firearm)) { spec="perk.mastery.crossbow"; raw=5; }
+            else if (item.isWeaponType(wt.Hammer) && item.isItemType(::Const.Items.ItemType.TwoHanded))
+            {
+                spec="perk.mastery.hammer";
+                raw=item.ClassName=="two_handed_wooden_hammer"?13:15;
+            }
+            if (spec!=null)
+            {
+                local trained=added.find(spec)!=null || (skills.hasSkill(spec) && (plan==null || plan.old.find(spec)==null));
+                quote.fat=::Math.ceil(::Math.max(0,raw+own)*cp.FatigueEffectMult*(trained ? ::Const.Combat.WeaponSpecFatigueMult:1.0)).tointeger();
+            }
+        }
         if ((item.isWeaponType(wt.Crossbow) || item.isWeaponType(wt.Firearm)) && ::MSU.isIn("isLoaded",item,true))
             fields.aim <- 1;
         if (item.isItemType(::Const.Items.ItemType.MeleeWeapon))
@@ -696,14 +727,26 @@ F.handGrantJson <- function(actor, item, plan, held=false)
                     else if (item.isWeaponType(wt.Sword)) spec="perk.mastery.sword";
                     try { spec=sk.m.ApplyAxeMastery?"perk.mastery.axe":"perk.mastery.polearm"; } catch (ignored) {}
                 }
-                else if (item.ClassName in this.MainAttackByScript)
+                else
                 {
-                    local cost=this.MainAttackByScript[item.ClassName];
-                    ap=cost[0];fat=cost[1];
+                    local script=item.ClassName;
+                    try { if (item.m.BaseItemScript!=null) script=split(item.m.BaseItemScript,"/").top(); } catch (noBase) {}
+                    if (script in this.MainAttackByScript)
+                    {
+                        local cost=this.MainAttackByScript[script];
+                        ap=cost[0];fat=cost[1];
+                    }
+                    // Slay copies the item's already modified attack before its own item adjustment.
+                    fat+=own;
                 }
                 local trained=added.find(spec)!=null || (skills.hasSkill(spec) && (plan==null || plan.old.find(spec)==null));
-                local mult=actor.getCurrentProperties().FatigueEffectMult*(trained ? ::Const.Combat.WeaponSpecFatigueMult:1.0);
-                fields.slay <- [ap.tointeger(),::Math.ceil((fat+5)*mult).tointeger(),range.tointeger(),::Math.round(direct*100).tointeger()];
+                local mult=cp.FatigueEffectMult*(trained ? ::Const.Combat.WeaponSpecFatigueMult:1.0);
+                if (quote!=null && item.getID() in M.SlayAxes && range==1)
+                {
+                    quote.ap=ap.tointeger();
+                    quote.fat=::Math.ceil(::Math.max(0,fat)*mult).tointeger();
+                }
+                fields.slay <- [ap.tointeger(),::Math.ceil(::Math.max(0,fat+5+own)*mult).tointeger(),range.tointeger(),::Math.round(direct*100).tointeger()];
             }
         }
     }

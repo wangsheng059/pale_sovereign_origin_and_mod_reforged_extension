@@ -92,6 +92,28 @@ fn learned_axe_and_offhand_are_independent_of_weapon_master() {
 }
 
 #[test]
+fn affix_reduction_is_applied_after_mastery_and_item_cost() {
+    for (discount, pct, blade, hook, slay) in [(1, 0, 14, 22, 22), (10, 1, 13, 21, 21)] {
+        let mut b = setup(
+            json!({"own":5,"discount":discount,"pct":pct,"slay":[6,23,1,40]}),
+            512,
+            1,
+        );
+        let a = &mut b.actors[0];
+        a.hand_grant = Default::default();
+        a.draw_from_bag(0);
+        assert_eq!(a.slot_ap_fat(SSID_RF_BEARDED_BLADE, 0, 0), (3, blade));
+        assert_eq!(a.slot_ap_fat(SSID_HOOK_SHIELD, 0, 0), (3, hook));
+        assert_eq!(
+            a.slot_ap_fat_by_idx(a.slay_mount_slot_idx().unwrap()),
+            (6, slay)
+        );
+        a.draw_from_bag(0);
+        assert_eq!(a.slot_ap_fat(SSID_HOOK_SHIELD, 0, 0), (3, 19));
+    }
+}
+
+#[test]
 fn crossbow_training_is_not_inherited_from_a_stowed_weapon() {
     for trained in [true, false] {
         let g = if trained {
