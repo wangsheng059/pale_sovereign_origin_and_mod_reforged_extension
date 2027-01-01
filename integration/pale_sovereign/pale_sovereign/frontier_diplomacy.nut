@@ -536,26 +536,31 @@ F.isBlockedNorthBarbarianContract <- function(_contract)
     catch (e3) {}
     return false;
 };
-foreach (path in ::IO.enumerateFiles("scripts/factions/actions/"))
+foreach (dir in ["scripts/factions/actions/", "scripts/factions/contracts/"])
 {
-    if (::split(path,"/").top()!="drive_away_barbarians_action") continue;
-    S.Mod.hook(path,function(q)
+    local list=[];
+    try { list=::IO.enumerateFiles(dir); } catch (eDir) { continue; }
+    foreach (path in list)
     {
-        q.onUpdate = @(__original) function(_faction)
+        if (::split(path,"/").top()!="drive_away_barbarians_action") continue;
+        S.Mod.hook(path,function(q)
         {
-            if (F.northNeutral())
+            q.onUpdate = @(__original) function(_faction)
             {
-                this.m.Score=0;
-                return;
+                if (F.northNeutral())
+                {
+                    this.m.Score=0;
+                    return;
+                }
+                return __original(_faction);
             }
-            return __original(_faction);
-        }
-        q.onExecute = @(__original) function(_faction)
-        {
-            if (F.northNeutral()) return;
-            return __original(_faction);
-        }
-    });
+            q.onExecute = @(__original) function(_faction)
+            {
+                if (F.northNeutral()) return;
+                return __original(_faction);
+            }
+        });
+    }
 }
 S.Mod.hook("scripts/contracts/contract_manager",function(q)
 {
