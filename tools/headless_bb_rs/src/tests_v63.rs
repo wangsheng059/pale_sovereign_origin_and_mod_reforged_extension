@@ -30,6 +30,59 @@ fn arbalester() -> Value {
 }
 
 #[test]
+fn one_ap_keeps_a_real_support_window_without_assuming_the_spell() {
+    let mut target = unit(1, 0, 4, 7);
+    target["isUd"] = json!(true);
+    target["ap"] = json!(1);
+    target["turnStarted"] = json!(true);
+    let mut caster = unit(2, 0, 5, 7);
+    caster["isChief"] = json!(true);
+    caster["canPoss"] = json!(true);
+    caster["posAp"] = json!(3);
+    caster["posFat"] = json!(14);
+    caster["posRng"] = json!(8);
+    let mut b = board(vec![target.clone(), caster.clone(), unit(3, 1, 6, 8)], vec![]);
+    let wait = |b: &FlatBattleState| generate_candidates_rs(b,0,32).into_iter().find(|c| c.kind == 1);
+    let option = wait(&b).expect("pending possession can restore an undead ally");
+    let mut paid = b.clone();
+    assert_eq!(execute_candidate_rs(&mut paid,0,&option,REGIME_NO_FALLBACK),2);
+    wait_actor_turn(&mut paid,0);
+    assert_eq!(paid.actors[0].ap,1);
+    assert_eq!(paid.pop_tq(),Some(1));
+    assert!(execute_possess_skill(&mut paid,1,0));
+    assert!(paid.actors[0].ap>1);
+    assert!(wait(&paid).is_none());
+    b.actors[1].is_turn_done = 1;
+    assert!(wait(&b).is_none());
+    b.actors[1].is_turn_done = 0;
+    b.actors[1].ap = 2;
+    b.actors[1].wait_spent = 1;
+    assert!(wait(&b).is_none());
+    b.actors[1].ap = 9;
+    assert!(wait(&b).is_some());
+    // Reparse the alternate loadout. Clearing a bit alone would leave the
+    // inferred possession slot in place and still permit a real cast.
+    caster["canPoss"] = json!(false);
+    caster["canInf"] = json!(true);
+    b = board(vec![target, caster, unit(3, 1, 6, 8)], vec![]);
+    assert!(!b.actors[1].has_skill_slot(SSID_POSSESS_UNDEAD));
+    let mut infused = b.clone();
+    assert!(wait(&infused).is_some());
+    wait_actor_turn(&mut infused,0);
+    assert!(execute_necro_infusion_rs(&mut infused,1,0));
+    assert_eq!(infused.actors[0].ap,3);
+    b.actors[0].infusion_turns = 1;
+    assert!(wait(&b).is_none());
+    b.actors[0].infusion_turns = 0;
+    b.actors[1].morale = MORALE_FLEEING;
+    assert!(wait(&b).is_none());
+    b.actors[1].morale = MORALE_STEADY;
+    assert!(wait(&b).is_some());
+    b.tq_head = b.tq_tail;
+    assert!(wait(&b).is_none());
+}
+
+#[test]
 fn wait_fifo_partial_ap_and_next_round_latch_survive_live_resume() {
     let mut u = unit(1, 0, 4, 7);
     u["ap"] = json!(3);

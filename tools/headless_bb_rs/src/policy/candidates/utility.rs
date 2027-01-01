@@ -359,6 +359,8 @@ pub(super) fn add_wait_and_stances(
 
     if a.can_second_wind_wait() && b.may_defer(uid) {
         push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 94));
+    } else if is_wide_enum && a.ap == 1 && crate::policy::necromancy::pending_ap_support(b, uid) {
+        push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 76));
     } else if a.ap >= 2 && b.may_defer(uid)
         && (is_wide_enum || a.decisive_stacks == 0)
     {

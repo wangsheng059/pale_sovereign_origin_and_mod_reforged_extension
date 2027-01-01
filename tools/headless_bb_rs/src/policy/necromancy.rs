@@ -895,24 +895,22 @@ pub(super) fn weaken_target_score(b: &FlatBattleState, uid: usize, target: usize
     }
 }
 
-/// Exact BGP Possess Undead execution (uses per-actor `possess_ap / possess_fat / possess_range`:
-/// base 4 AP / 16 Fat / 99R; mastered 3 AP / 12 Fat / 99R; stores caster Will `possess_will`, +1 turn for Grandmaster).
-pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+fn possession_quote(b: &FlatBattleState, uid: usize, ti: usize) -> Option<(Option<usize>, i16, i16)> {
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
-        return false;
+        return None;
     }
     let (caster, target) = (&b.actors[uid], &b.actors[ti]);
     if ti == uid || !target.alive_on_map() || !caster.alive_on_map() || caster.side != target.side
         || !target.is_undead() || target.possessed_turns > 0 || target.effects & EFF_POSSESSED != 0
         || b.holds_possession(uid) || (caster.skills & SK_POSSESS == 0 && !caster.has_skill_slot(SSID_POSSESS_UNDEAD))
         || (!caster.is_chief() && target.flags & FL_IS_ZOMBIE == 0) {
-        return false;
+        return None;
     }
     let pos_slot_opt = caster.find_skill_slot_idx(SSID_POSSESS_UNDEAD);
     if b.actors[uid].is_live_slot_root_unusable(SSID_POSSESS_UNDEAD)
         || !b.is_root_skill_target_ok(uid, pos_slot_opt, SSID_POSSESS_UNDEAD, ti)
     {
-        return false;
+        return None;
     }
     let (ap_c, fc) = if b.actors[uid].is_chief() || (b.actors[uid].live_necro_quotes & 2) != 0 {
         b.actors[uid].necro_spell_ap_fat(
@@ -926,13 +924,19 @@ pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> 
     };
     let max_rng = (b.actors[uid].possess_range as i32).max(1);
     if b.map.tile_dist(b.actors[uid].tile, b.actors[ti].tile) > max_rng {
-        return false;
+        return None;
     }
     if b.actors[uid].ap < ap_c || !b.actors[uid].can_afford_skill_fat(fc) {
-        return false;
+        return None;
     }
+    Some((pos_slot_opt, ap_c, fc))
+}
+
+/// Execute the same quote used when considering a teammate's wait.
+pub fn execute_possess_skill(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    let Some((_slot, ap_c, fc)) = possession_quote(b, uid, ti) else { return false };
     #[cfg(feature="decision-trace")]
-    crate::policy::observation::mark(b,uid,pos_slot_opt,"actives.possess_undead",ti as i16,b.actors[ti].tile);
+    crate::policy::observation::mark(b,uid,_slot,"actives.possess_undead",ti as i16,b.actors[ti].tile);
     if !b.actors[uid].is_chief() {
         b.actors[uid].ap -= ap_c;
         b.actors[uid].pay_action_fatigue(fc);
@@ -1125,12 +1129,12 @@ pub fn execute_curse_of_ages_rs(b: &mut FlatBattleState, uid: usize, ti: usize) 
 /// Gen 88 (#19): Pale/BGP Necro Infusion — 4 AP / 16 Fat (3/12 mastered), r=1..8, 2/3 turns,
 /// refreshable; heals `10 + W/4` HP & restores `10 + W/6` Fatigue every cast;
 /// grants up to `+2 AP` ONLY on initial application (`!had_infusion`) when target has not ended turn.
-pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+fn infusion_quote(b: &FlatBattleState, uid: usize, ti: usize) -> Option<(Option<usize>, i16, i16)> {
     if uid >= b.n_actors || ti >= b.n_actors || !b.actors[uid].alive() || !b.actors[ti].alive() {
-        return false;
+        return None;
     }
-    let a = b.actors[uid];
-    let al = b.actors[ti];
+    let a = &b.actors[uid];
+    let al = &b.actors[ti];
     let slot = a.find_skill_slot_idx(SSID_NECRO_INFUSION);
     if (a.skills & SK_INFUSE) == 0 || uid == ti || !a.alive_on_map() || !al.alive_on_map()
         || !b.is_root_skill_target_ok(uid, slot, SSID_NECRO_INFUSION, ti)
@@ -1138,16 +1142,41 @@ pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize)
         || !al.is_undead()
         || a.is_live_slot_root_unusable(SSID_NECRO_INFUSION)
     {
-        return false;
+        return None;
     }
     let (inf_ap, inf_fat) = a.slot_ap_fat(SSID_NECRO_INFUSION, 4, 16);
     let (inf_rmin, inf_rmax) = a.slot_range(SSID_NECRO_INFUSION, 1, 8);
     let d = b.map.tile_dist(a.tile, al.tile);
     if d < inf_rmin || d > inf_rmax || a.ap < inf_ap || !a.can_afford_skill_fat(inf_fat) {
-        return false;
+        return None;
     }
+    Some((slot, inf_ap, inf_fat))
+}
+
+/// At one AP, consider deferral only if a still-queued ally can already
+/// afford a legal AP-granting spell at this position. Do not assume that
+/// ally will actually cast it, reserve a target, or credit any AP here.
+pub(super) fn pending_ap_support(b: &FlatBattleState, uid: usize) -> bool {
+    let target = &b.actors[uid];
+    if target.ap != 1 || target.side != 0 || b.is_mirror || !target.is_undead()
+        || !b.may_defer(uid) { return false; }
+    let fresh = target.infusion_turns == 0 && target.effects & EFF_INFUSED == 0;
+    b.turn_queue[b.tq_head..b.tq_tail].iter().any(|&i| {
+        let ally = usize::from(i);
+        if ally >= b.n_actors || ally == uid { return false; }
+        let a = &b.actors[ally];
+        if a.side != target.side || a.is_turn_done != 0 || !a.alive_on_map() || a.non_combatant()
+            || a.is_stunned() || a.is_sleeping() || a.is_swallowed() || a.is_captive()
+            || a.morale == MORALE_FLEEING || a.is_rider_stunned_aloft() { return false; }
+        possession_quote(b, ally, uid).is_some() || (fresh && infusion_quote(b, ally, uid).is_some())
+    })
+}
+
+pub fn execute_necro_infusion_rs(b: &mut FlatBattleState, uid: usize, ti: usize) -> bool {
+    let Some((_slot, inf_ap, inf_fat)) = infusion_quote(b, uid, ti) else { return false };
+    let a = b.actors[uid];
     #[cfg(feature="decision-trace")]
-    super::observation::mark(b,uid,slot,"actives.bgp_necro_infusion",ti as i16,b.actors[ti].tile);
+    super::observation::mark(b,uid,_slot,"actives.bgp_necro_infusion",ti as i16,b.actors[ti].tile);
     b.actors[uid].ap -= inf_ap;
     b.actors[uid].pay_action_fatigue(inf_fat);
     on_actor_used_active_skill(b, uid, false);
