@@ -37,21 +37,19 @@ def include(name):
     return f'::include("{AUTO}/{name}");'
 
 
-def assemble(path, *, reference=False):
+def assemble(path, *, reference=False, candidate=False):
     with ZipFile(path) as z:
         def load(key):
             return z.read(key).decode("utf-8-sig").replace("\r\n", "\n")
 
+        # Normal play rebuilds the client at launch. Bind its interface to
+        # the actual rules ZIP, keeping candidate code out of older installs.
+        wait_support = not reference and (
+            candidate or "function waitForApproach(" in load(AUTO + "/wait_and_hold.nut"))
         changes = {}
         for key in (AUTO + "/frontline_exec_modes.nut", "scripts/ai/bgp_autopilot_frontline.nut"):
             patch_path = HERE / (key.split("/")[-1][:-4] + ".patch")
-            if reference:
-                import subprocess
-                patch = subprocess.check_output(
-                    ["git", "show", "a0e34737:" + patch_path.relative_to(ROOT).as_posix()], cwd=ROOT
-                ).decode("utf8")
-            else:
-                patch = patch_path.read_text("utf8")
+            patch = patch_path.read_text("utf8")
             changes[key] = restore_handlers(load(key), patch)
             if key.endswith("frontline_exec_modes.nut"):
                 local = once(load(key), "F.frontlineOnExecute <-", "F.privateLocalExecute <-")
@@ -90,7 +88,7 @@ def assemble(path, *, reference=False):
         parts[key] = parts[key].replace('"planb_' + suffix + '"', '"local_' + suffix + '"')
     changes[AUTO + ".nut"] = main
     changes, parts = configure(changes, parts)
-    if not reference:
+    if wait_support:
         wait_guards(changes, parts)
     return changes, parts
 
@@ -135,6 +133,14 @@ def wait_guards(changes, parts):
                 return null;
             }''')
     key = AUTO + "/frontline_exec_modes.nut"
+    changes[key] = once(changes[key], '''::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
+                if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;''',
+                        '''local accepted = ::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
+                if (this.m.PlanBExecTrack != null)
+                {
+                    if (accepted == true && _entity.isWaitActionSpent()) this.m.PlanBExecTrack.Executed = true;
+                    else this.m.PlanBExecTrack.Failure = "wait_not_accepted";
+                }''')
     changes[key] = once(changes[key], "local equippedOkM = false;", '''local equippedOkM = false;
             if (this.m.PlanBExecTrack != null && this.m.PlanBExecTrack.Cmd.Kind == "qh_swap"
                 && this.m.PlanBExecTrack.Cmd.DestX == -8

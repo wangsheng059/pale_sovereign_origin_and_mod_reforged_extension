@@ -69,7 +69,7 @@ def refresh(test=False, *, candidate=False, built=False, wait_trace=False, refer
     data.mkdir(parents=True, exist_ok=True)
     if reference and (not test or not candidate or built or not source["origin"].startswith("a0e34737")):
         raise ValueError("Reference check needs the matching a0e34737 installation in a candidate mirror")
-    changes, extra = assemble(paths[RULES], reference=reference)
+    changes, extra = assemble(paths[RULES], reference=reference, candidate=candidate)
     if wait_trace:
         if not test:
             raise ValueError("Wait tracing requires an isolated game")
