@@ -97,10 +97,14 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             c.ok(!pf.idleOnePointWait(blade),"preserve the real Second Wind wait");
             local swing = pf.waitForSecondWindStrike(blade,info);
             c.ok(swing != null && swing.Reason=="wait_second_wind_strike","four points enable a real adjacent strike");
+            local slash = blade.getSkills().getSkillByID("actives.slash");
+            c.eq(blade.getActionPoints(),1,"the forecast never grants AP");
+            c.ok(!slash.isUsableOn(foe.getTile(),blade.getTile()),"still cannot strike at one AP");
             bar.m.CurrentEntities.push(foe);
             c.eq(pf.waitForSecondWindStrike(blade,info),null,"no last-slot claim while foe is pending");
             bar.m.CurrentEntities.pop();
             blade.setActionPoints(4);
+            c.ok(slash.isUsableOn(foe.getTile(),blade.getTile()),"actual target allowed at four AP");
             c.eq(pf.waitForSecondWindStrike(blade,info),null,"no wait when the strike is already payable");
             local decisive = T.givePerk(heavy, "scripts/skills/perks/perk_rf_decisive");
             decisive = heavy.getSkills().getSkillByID("perk.rf_decisive");

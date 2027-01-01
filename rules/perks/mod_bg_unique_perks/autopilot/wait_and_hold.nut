@@ -1941,7 +1941,15 @@ foreach (_k, _v in {
                 || !foe.getTile().IsVisibleForPlayer || !this.sameMeleeLayer(actor,foe)) continue;
             local tile = foe.getTile(), dist = here.getDistanceTo(tile);
             if (dist < skill.getMinRange() || dist > skill.getMaxRange()
-                || (dist == 1 && foe.getSkills().hasSkill("effects.riposte")) || !skill.isUsableOn(tile,here)) continue;
+                || (dist == 1 && foe.getSkills().hasSkill("effects.riposte"))) continue;
+            // isUsableOn also checks current AP. Verify geometry and target
+            // without granting resources. The real attack is picked afresh.
+            try {
+                if (::Math.abs(tile.Level - here.Level) > skill.m.MaxLevelDifference
+                    || !skill.onVerifyTarget(here,tile)
+                    || (skill.m.IsVisibleTileNeeded && !here.hasLineOfSightTo(tile,actor.getCurrentProperties().getVision())))
+                    continue;
+            } catch (err) { continue; }
             return { Reason="wait_second_wind_strike", Score=545.0, SuppressMove=true, SuppressAttack=false };
         }
         return null;
