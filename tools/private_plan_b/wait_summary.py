@@ -15,6 +15,7 @@ def summarize(log):
         identified = set()
         after_wait = set()
         paid, hits = set(), set()
+        zero_hp, opening_ap = {True:set(),False:set()}, {}
         def drop(key, reason):
             if key in suggestions:
                 counts[suggestions.pop(key)+reason] += 1
@@ -38,6 +39,10 @@ def summarize(log):
             elif words[0] == "wt":
                 _, rnd, actor, own, event, ap, fat, ini, hp, spent, detail = words
                 key = rnd,actor
+                if event == "damage" and int(hp) <= 0:
+                    zero_hp[own=="true"].add(actor)
+                if event == "start":
+                    opening_ap[key] = int(ap)
                 if event in ("start","resume"):
                     if own != "true":
                         gap.clear()
@@ -63,6 +68,7 @@ def summarize(log):
                 if event == "wait" and spent == detail == "true":
                     counts["accepted"] += 1
                     counts["lowAP"] += int(ap) < 4
+                    counts["partialAP"] += key in opening_ap and int(ap) < opening_ap[key]
                     if key in suggestions:
                         counts[suggestions.pop(key)+"Observed"] += 1
                     pending[key] = int(ap), int(fat)
@@ -101,6 +107,8 @@ def summarize(log):
         assert stats["actions"] == sum(skills.values())
         counts["skillResumes"] = len(after_wait)
         counts["participantsSeen"] = len(identified)
+        counts["zeroHpOurs"] = len(zero_hp[True])
+        counts["zeroHpTheirs"] = len(zero_hp[False])
         yield dict(file=log.stem, formation=form, stats=stats, wait=counts, skills=skills)
 
 

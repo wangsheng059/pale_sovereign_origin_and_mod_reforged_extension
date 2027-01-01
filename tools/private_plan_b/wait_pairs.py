@@ -1,16 +1,23 @@
 """Pair protected-game reports by seed and rolled lineup. Count only resolved fights as wins."""
 import argparse
-from collections import Counter
+from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import random
 from wait_summary import summarize
+from wait_windows import extract
 
 
 def read(folder, name):
     result = json.loads((folder / (name + ".json")).read_bytes())
     if result["rc"] or result["failures"]:
         raise ValueError("Incomplete test: " + name)
-    rows = list(summarize(folder / (name + ".log")))
+    log = folder / (name + ".log")
+    rows = list(summarize(log))
+    for row,detail in zip(rows,extract(log),strict=True):
+        for k in ("attackResumes","reachedBoth","backToBackAttacks","noFoeAttacks",
+                  "bonusSeen","bonusConsumed","bonusUnused"):
+            row["wait"][k] = detail["counts"][k]
     assert len(rows) == len(result["pairs"])
     for row, record in zip(rows, result["pairs"]):
         d = row["stats"]
@@ -43,6 +50,18 @@ def key(row):
     return (row["formation"], row["affixes"], row["limit"], *(d[k] for k in ("mode","seed","teamKey","foeKey","hpMax","foeMax","mountMax","foeMountMax")))
 
 
+def starting_counts(row):
+    # Counts asserted before the first turn in the corresponding live fixture.
+    # Old six-round reports omitted party, so use the matched trial's label.
+    if row["party"] in ("infantry","arsenal"):
+        return 7,7,0
+    if row["party"] in ("mixed","guardian","necro"):
+        return 5,5,3
+    if row["party"] in ("tempo","coop","perks"):
+        return (2 if row["formation"] in ("pair","shred","surround","no_fangs","fangs") else 1),1,0
+    return None
+
+
 def totals(rows):
     c = Counter()
     skills = Counter()
@@ -50,12 +69,62 @@ def totals(rows):
         c["games"] += 1
         for k in ("win","loss","incomplete","hpLost","mountLost"):
             c[k] += r[k]
+        initial = starting_counts(r)
+        if initial is not None:
+            for k,n,remaining in zip(("oursOffField","foesOffField","ridesLost"),initial,("allies","foes","rides")):
+                assert 0 <= r["stats"][remaining] <= n, (r["file"],remaining,n)
+                c[k] += n - r["stats"][remaining]
+            c["rosterGames"] += 1
+        if r["wait"].get("trackedAttacks"):
+            c["trackedGames"] += 1
         for k in ("rounds","allies","foes","rides","actions","dealt","taken","charge","net","breath","ourFalls",
                   "ourDives","pbCalls","hits","exec","pets","petExec","stale","rejected","timeouts","sent","shadow"):
             c[k] += r["stats"].get(k,0)
         c.update(r["wait"])
         skills.update(r["skills"])
     return dict(c, skills=skills)
+
+
+def paired_result(pairs):
+    # Compare wins on jointly resolved fights. Keep different modes of
+    # the same lineup and seed together when resampling.
+    matrix = Counter()
+    groups = defaultdict(lambda:[0,0,0,0,0,0])
+    label = lambda r: "win" if r["win"] else "loss" if r["loss"] else "open"
+    for x,y in pairs:
+        matrix[label(x)+"/"+label(y)] += 1
+        key = (x["party"], x["formation"], x["stats"]["seed"])
+        block = groups[key]
+        block[0] += 1
+        block[1] += y["stats"]["taken"]-x["stats"]["taken"]
+        block[2] += y["stats"]["dealt"]-x["stats"]["dealt"]
+        block[3] += y["mountLost"]-x["mountLost"]
+        if not x["incomplete"] and not y["incomplete"]:
+            block[4] += 1
+            block[5] += y["win"]-x["win"]
+    n = sum(g[4] for g in groups.values())
+    wins = sum(g[5] for g in groups.values())
+    result = dict(matrix=matrix,groups=len(groups),resolvedBoth=n,netWins=wins,
+                  deltaPct=100*wins/n if n else None)
+    if len(groups)<5:
+        return result
+    rng = random.Random(64017)
+    basis = list(groups.values())
+    draws = defaultdict(list)
+    for _ in range(10000):
+        cases = rng.choices(basis,k=len(basis))
+        count,lost,dealt,mount,resolved,net = map(sum, zip(*cases))
+        if resolved:
+            draws["deltaPct"].append(100*net/resolved)
+        draws["taken"].append(lost/count)
+        draws["dealt"].append(dealt/count)
+        draws["mountLost"].append(mount/count)
+    result["resampled"] = {}
+    for k,v in draws.items():
+        v.sort()
+        result["resampled"][k] = dict(n=len(v),lo=v[int(.025*len(v))],hi=v[int(.975*len(v))],
+                                      positive=sum(z>0 for z in v),negative=sum(z<0 for z in v))
+    return result
 
 
 def compare(folder, names):
@@ -67,18 +136,21 @@ def compare(folder, names):
         for x,y in zip(a,b):
             if x["party"] and y["party"] and x["party"] != y["party"]:
                 raise ValueError("Different party scenarios: " + pair)
+            x["party"] = y["party"] = x["party"] or y["party"]
             if not (x["wait"].get("trackedAttacks") and y["wait"].get("trackedAttacks")):
                 # Avoid mixing a newly instrumented numerator with older fights.
                 for slot in (x,y):
                     for k in ("trackedAttacks","damagingAttacks","directHits"):
                         slot["wait"].pop(k,None)
             (matches if key(x)==key(y) else excluded).append([x,y])
-    results = {}
+    results,paired = {},{}
     for mode in [0,1,2,3,None]:
         pairs = [(x,y) for x,y in matches if mode is None or x["stats"]["mode"] == mode]
-        results[str(mode) if mode is not None else "all"] = [
+        name = str(mode) if mode is not None else "all"
+        results[name] = [
             totals([p[i] for p in pairs]) for i in (0,1)]
-    return dict(totals=results, matches=matches, excluded=excluded)
+        paired[name] = paired_result(pairs)
+    return dict(totals=results,paired=paired, matches=matches, excluded=excluded)
 
 
 if __name__ == "__main__":
