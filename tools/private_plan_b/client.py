@@ -89,7 +89,34 @@ def assemble(path, *, reference=False):
     for suffix in ("hold_pass", "stow_offhand", "recover", "skill_target"):
         parts[key] = parts[key].replace('"planb_' + suffix + '"', '"local_' + suffix + '"')
     changes[AUTO + ".nut"] = main
-    return configure(changes, parts)
+    changes, parts = configure(changes, parts)
+    if not reference:
+        wait_guards(changes, parts)
+    return changes, parts
+
+
+def wait_guards(changes, parts):
+    key = AUTO + "/private_modes.nut"
+    parts[key] += "\n" + (HERE / "private_wait.nut").read_text("utf8")
+    parts[key] = once(parts[key], '+a.getTile().ID+":"+a.getFatigue();',
+                      '+a.getTile().ID+":"+a.getFatigue()+":"+(a.isWaitActionSpent()?1:0)+":"+this.planBStateSig(a);')
+    parts[key] = once(parts[key], "local req = ++this.PlanB.NextReqID;",
+                      '''if (best.ClassName == "bgp_autopilot_frontline" && best.m.Mode == "wait") name = "wait";
+    local req = ++this.PlanB.NextReqID;''')
+    parts[key] = once(parts[key], "F.privateModeSync <- function() {",
+                      "F.privateModeSync <- function() {\n    this.privateWaitArbitration();")
+    key = AUTO + "/frontline_planb_atomic_eval.nut"
+    anchor = "this.m.LastPlanBCmd = cmd;"
+    parts[key] = once(parts[key], anchor, anchor + '''
+            if (ck == "wait" && !F.privateWaitCurrent(_entity, cmd)) {
+                F.handlePlanBCommandRejected(_entity, agent, pbState, cmd, "wait_state_changed");
+                this.m.LastPlanBCmd = null;
+                return null;
+            }''')
+    key = AUTO + "/frontline_exec_modes.nut"
+    guard = "if (::Tactical.TurnSequenceBar.canEntityWait(_entity))"
+    changes[key] = once(changes[key], guard, '''if (::Tactical.TurnSequenceBar.canEntityWait(_entity)
+                && (this.m.PlanBExecTrack == null || ::BGP.Autopilot.Frontline.privateWaitCurrent(_entity, this.m.PlanBExecTrack.Cmd)))''')
 
 
 def configure(changes, parts):
