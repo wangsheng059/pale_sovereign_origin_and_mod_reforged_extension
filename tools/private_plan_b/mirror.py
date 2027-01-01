@@ -53,7 +53,7 @@ def built_packages():
     return paths, {"origin": origin, "packages": expected}
 
 
-def refresh(test=False, *, candidate=False, built=False, wait_trace=False):
+def refresh(test=False, *, candidate=False, built=False, wait_trace=False, reference=False):
     from client import assemble, BRIDGE, once
     from backend import PORT, CANDIDATE_PORT
     if candidate and not test:
@@ -67,7 +67,9 @@ def refresh(test=False, *, candidate=False, built=False, wait_trace=False):
         raise ValueError("Unexpected mirror location")
     data = target / "data"
     data.mkdir(parents=True, exist_ok=True)
-    changes, extra = assemble(paths[RULES])
+    if reference and (not test or not candidate or built or not source["origin"].startswith("a0e34737")):
+        raise ValueError("Reference check needs the matching a0e34737 installation in a candidate mirror")
+    changes, extra = assemble(paths[RULES], reference=reference)
     if wait_trace:
         if not test:
             raise ValueError("Wait tracing requires an isolated game")

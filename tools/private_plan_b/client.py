@@ -37,14 +37,21 @@ def include(name):
     return f'::include("{AUTO}/{name}");'
 
 
-def assemble(path):
+def assemble(path, *, reference=False):
     with ZipFile(path) as z:
         def load(key):
             return z.read(key).decode("utf-8-sig").replace("\r\n", "\n")
 
         changes = {}
         for key in (AUTO + "/frontline_exec_modes.nut", "scripts/ai/bgp_autopilot_frontline.nut"):
-            patch = (HERE / (key.split("/")[-1][:-4] + ".patch")).read_text("utf8")
+            patch_path = HERE / (key.split("/")[-1][:-4] + ".patch")
+            if reference:
+                import subprocess
+                patch = subprocess.check_output(
+                    ["git", "show", "a0e34737:" + patch_path.relative_to(ROOT).as_posix()], cwd=ROOT
+                ).decode("utf8")
+            else:
+                patch = patch_path.read_text("utf8")
             changes[key] = restore_handlers(load(key), patch)
             if key.endswith("frontline_exec_modes.nut"):
                 local = once(load(key), "F.frontlineOnExecute <-", "F.privateLocalExecute <-")

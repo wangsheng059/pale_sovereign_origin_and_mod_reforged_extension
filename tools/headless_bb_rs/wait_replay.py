@@ -93,13 +93,16 @@ def summarize(results):
         q = [mean(x[1] for x in v) for v in t["windows"]]
         def gap(a):
             return max(a[i] for i in waits) - max(a[i] for i in now)
-        for key in ("nn_probs","cand_q"):
-            if not r.get(key):
+        for key in ("nn_probs","calibrated","cand_q"):
+            scores = t.get(key) if key == "calibrated" else r.get(key)
+            if not scores:
                 continue
-            if gap(q) > 0 and gap(r[key]) < 0:
+            if gap(q) > 0 and gap(scores) < 0:
                 stats[key+"_below_window"] += 1
-            if gap(q) < 0 and gap(r[key]) > 0:
+            if gap(q) < 0 and gap(scores) > 0:
                 stats[key+"_above_window"] += 1
+            if gap(q)*gap(scores) < 0:
+                stats[key+"_regret"] += abs(gap(q))
     return dict(stats, coverage=cov, depth=mean(r["max_depth"] for r in results),
                 sims_per_sec=1000*sum(r["total_sims"] for r in results)/sum(r["elapsed_ms"] for r in results))
 

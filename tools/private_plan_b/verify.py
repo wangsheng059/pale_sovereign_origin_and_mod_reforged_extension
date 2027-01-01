@@ -122,6 +122,8 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
             ::logInfo("[PrivatePB] trial " + job.Mode + " " + job.Seed + " " + job.Form.ID);''')
         src = once(src, 'T.logPair("plan_a_"', '''foreach (k, v in stats) ::logInfo("[PrivatePB] stat " + k + "=" + v);
                 T.logPair("plan_a_"''')
+        if rounds > 6:
+            src = src.replace("checks < 1500", "checks < 4500")
     return src.replace("six real rounds", "controlled rounds")
 
 
@@ -153,7 +155,7 @@ def run(args):
     port = CANDIDATE_PORT if args.candidate else PORT
     fingerprint = digest(args.candidate) if args.candidate else None
     game = refresh(test=True, candidate=args.candidate is not None or args.offline, built=args.built,
-                   wait_trace=args.wait_trace)
+                   wait_trace=args.wait_trace, reference=args.reference)
     built = built_packages()[1] if args.built else None
     suite.use_game(game, ROOT / "tools/cavalry_tests")
     fast_ui = suite.build_fast_ui_js
@@ -182,7 +184,7 @@ def run(args):
                 return raw
             suite.finish_game = collect
             try:
-                result = suite.run_live_once("gprivatepb", 240 + len(args.modes)*180, 150)
+                result = suite.run_live_once("gprivatepb", 240 + len(args.modes)*max(180,args.rounds*30), 150)
             finally:
                 suite.finish_game = finish
                 done.set()
@@ -204,6 +206,8 @@ def run(args):
                 if built_packages()[1] != built:
                     raise RuntimeError("Public candidate changed during private combat")
                 result["publicCandidate"] = built
+            result["fixture"] = dict(seed=args.seed, formation=args.formation, party=args.party,
+                                     rounds=args.rounds, reference=args.reference, modes=args.modes)
             (OUT / (args.name+".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
             sys.exit(result["rc"])
 
@@ -212,7 +216,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("name")
     parser.add_argument("--modes", nargs="+", type=int, default=[0,1,2,3], choices=range(4))
-    parser.add_argument("--rounds", type=int, default=3, choices=range(2,7))
+    parser.add_argument("--rounds", type=int, default=3, choices=range(2,21))
+    parser.add_argument("--reference", action="store_true", help="Use the original a0e34737 dispatch patch in a test mirror")
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--running-pid", type=int, help="Check an existing installed server without starting or stopping it")
     parser.add_argument("--built", action="store_true", help="Use committed public candidate packages before install")
@@ -223,6 +228,10 @@ if __name__ == "__main__":
     parser.add_argument("--formation", type=int, choices=range(3), default=0)
     parser.add_argument("--party", choices=("mixed","guardian","infantry"), default="mixed")
     args = parser.parse_args()
+    if args.reference and (not args.wait_trace or not args.candidate or args.built):
+        parser.error("--reference requires --wait-trace and an isolated candidate without --built")
+    if args.rounds > 6 and not args.wait_trace:
+        parser.error("Extended fights require --wait-trace")
     if (args.formation and args.party != "mixed") or ((args.seed != 37001 or args.formation) and not args.wait_trace):
         parser.error("Custom formations need mixed parties, seed/formation require --wait-trace")
     if args.offline:

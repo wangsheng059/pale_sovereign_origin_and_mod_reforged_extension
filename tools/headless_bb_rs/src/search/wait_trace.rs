@@ -17,6 +17,7 @@ pub struct WaitTrace {
 }
 
 thread_local! {
+    static CALIBRATED: RefCell<Vec<f32>> = const { RefCell::new(Vec::new()) };
     static COUNTS: RefCell<Vec<[[u32; 5]; 2]>> = const { RefCell::new(Vec::new()) };
     static BINDING: std::cell::Cell<Option<CandidateAction>> = const { std::cell::Cell::new(None) };
 }
@@ -24,8 +25,11 @@ thread_local! {
 pub fn begin_wait_trace(b: &mut FlatBattleState, uid: usize) {
     COUNTS.with(|c| c.borrow_mut().clear());
     BINDING.set(None);
+    CALIBRATED.with(|v| v.borrow_mut().clear());
     b.actors[uid].wait_trace = WaitTrace { round: b.round, ..Default::default() };
 }
+
+pub(super) fn calibrated(p: &[f32]) { CALIBRATED.with(|v| v.replace(p.to_vec())); }
 
 pub(super) fn bind_base(c: CandidateAction) { BINDING.set(Some(c)); }
 pub fn base_binding() -> Option<CandidateAction> { BINDING.get() }
@@ -109,5 +113,5 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
         }
     }
     for &u in &root.turn_queue[root.tq_head..root.tq_tail] { order.push(u); }
-    json!({"queue":order,"completed":counts,"windows":windows,"same_first":same_first,"same":same,"first_wait":first_wait})
+    json!({"calibrated": CALIBRATED.with(|v| v.take()),"queue":order,"completed":counts,"windows":windows,"same_first":same_first,"same":same,"first_wait":first_wait})
 }

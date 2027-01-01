@@ -10,6 +10,7 @@ mod doctrine_router;
 mod g92_head;
 mod profile;
 mod tree;
+mod timing;
 #[cfg(feature = "decision-trace")]
 mod wait_trace;
 #[cfg(feature = "decision-trace")]

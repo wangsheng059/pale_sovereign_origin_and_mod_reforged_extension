@@ -1068,6 +1068,48 @@ pub(super) fn descend_puct_to_frontier(
     }
 }
 
+pub(super) fn complete_root(b: &mut FlatBattleState, root_uid: usize, act_cand: &CandidateAction,
+                            fallback_regime: u8, sync_seed: u64) {
+    if root_uid < b.n_actors && b.actors[root_uid].alive() {
+        sync_actor_rng(b, sync_seed, root_uid);
+        let res = execute_candidate_rs(b, root_uid, act_cand, fallback_regime);
+        if res == 2 {
+            wait_actor_turn(b, root_uid);
+        } else if res == 0 {
+            b.actors[root_uid].is_turn_done = 1;
+            on_actor_turn_end(b, root_uid);
+        } else {
+            let mut sf = 0;
+            let mut did_wait = false;
+            while b.actors[root_uid].alive()
+                && b.actors[root_uid].is_turn_done == 0
+                && b.actors[root_uid].can_continue_turn()
+                && sf < 8
+            {
+                sf += 1;
+                match step_actor_regime(b, root_uid, fallback_regime) {
+                    2 => {
+                        wait_actor_turn(b, root_uid);
+                        did_wait = true;
+                        break;
+                    }
+                    0 => {
+                        b.actors[root_uid].is_turn_done = 1;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            if !did_wait && b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 {
+                b.actors[root_uid].is_turn_done = 1;
+            }
+            if b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done != 0 {
+                on_actor_turn_end(b, root_uid);
+            }
+        }
+    }
+}
+
 /// Strictly symmetric Stage-2 root rollout entry: executes `act_cand` on `root_uid` and finishes
 /// `root_uid`'s remaining AP under `fallback_regime` using identical RNG sync for both `arm 0` and `arm alt`.
 /// Eliminates asymmetric frozen Stage-1 Max overrides and unequal-visit Enemy HVT Min-node bias in Stage-2 CRN pairs.
@@ -1085,44 +1127,7 @@ fn descend_stage2_symmetric(
     if b.tq_head < b.tq_tail && (b.turn_queue[b.tq_head] as usize) == root_uid {
         b.tq_head += 1;
     }
-    if root_uid < b.n_actors && b.actors[root_uid].alive() {
-        sync_actor_rng(&mut b, sync_seed, root_uid);
-        let res = execute_candidate_rs(&mut b, root_uid, act_cand, fallback_regime);
-        if res == 2 {
-            wait_actor_turn(&mut b, root_uid);
-        } else if res == 0 {
-            b.actors[root_uid].is_turn_done = 1;
-            on_actor_turn_end(&mut b, root_uid);
-        } else {
-            let mut sf = 0;
-            let mut did_wait = false;
-            while b.actors[root_uid].alive()
-                && b.actors[root_uid].is_turn_done == 0
-                && b.actors[root_uid].can_continue_turn()
-                && sf < 8
-            {
-                sf += 1;
-                match step_actor_regime(&mut b, root_uid, fallback_regime) {
-                    2 => {
-                        wait_actor_turn(&mut b, root_uid);
-                        did_wait = true;
-                        break;
-                    }
-                    0 => {
-                        b.actors[root_uid].is_turn_done = 1;
-                        break;
-                    }
-                    _ => {}
-                }
-            }
-            if !did_wait && b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done == 0 {
-                b.actors[root_uid].is_turn_done = 1;
-            }
-            if b.actors[root_uid].alive() && b.actors[root_uid].is_turn_done != 0 {
-                on_actor_turn_end(&mut b, root_uid);
-            }
-        }
-    }
+    complete_root(&mut b, root_uid, act_cand, fallback_regime, sync_seed);
     let (ended, _) = is_battle_over(&b);
     let term_score = if ended { eval_battle_utility(&b, false) } else { 0.0 };
     DescendResult {
@@ -1586,11 +1591,12 @@ fn run_wave_batched_puct_gen79(
                 .then(a.cmp(&b_i))
         }
     });
-    let warm_k = k.min(if hard_ms >= 220 { 16 } else { 12 }).max(1);
+    // Every root gets at least one real visit before prior-weighted selection.
+    let warm_k = k.max(1);
     let s1_warm_waves: u32 = if hard_ms >= 220 {
         (((2 * warm_k) + batch_w - 1) / batch_w).max(1) as u32
     } else {
-        1u32
+        warm_k.div_ceil(batch_w).max(1) as u32
     };
 
     let s1_sim_cap = if sim_cap >= 160 {
@@ -2599,6 +2605,7 @@ pub fn ismcts_search(
             for prob in p { *prob /= sum; }
         }
     }
+    let compare_timing = cands.iter().any(|c| c.kind == 1);
     // A sampled hidden formation can change the default strategy. Share
     // only on a single public position and keep slot zero as the baseline.
     if !mode_macro && beliefs.len() == 1 {
@@ -2617,7 +2624,7 @@ pub fn ismcts_search(
         }
     }
     let k = cands.len();
-    let priors: Vec<f32> = match computed_root_priors.as_deref() {
+    let mut priors: Vec<f32> = match computed_root_priors.as_deref() {
         Some(p) if !p.is_empty() => {
             let mut v = Vec::with_capacity(k);
             let mut s = 0.0f32;
@@ -2648,6 +2655,10 @@ pub fn ismcts_search(
 
     // === ATOMIC MODE: Gen 79/80 Wave-Batched Multi-Unit 4090-Prior Adversarial PUCT ===
     if !mode_macro {
+        if compare_timing && computed_root_priors.is_some() && !state.is_mirror {
+            super::timing::calibrate(&beliefs, nb, root_uid, &cands, &mut priors,
+                fallback_regime, enemy_aggro_mode, rng_seed);
+        }
         let mut out_res = run_wave_batched_puct_gen79(
             needs_contact_coverage_view(&root_view),
             &beliefs,
