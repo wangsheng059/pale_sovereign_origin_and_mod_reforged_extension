@@ -160,11 +160,13 @@ mod run {
         let ok = next.map(|n| walk && follow(&b, uid, ext, map, n));
         // This branch inherits only the simulated board and random stream.
         // The observed label is used solely for the final comparison.
-        let second = next.filter(|_| walk && p.is_turn_done == 0 && !p.is_stunned()).map(|n| {
-            let row = action(&b, uid, ext, map, b.rng.state, model, n, None);
-            json!({"match":row["match"],"kind":row["kind"],"target":row["target"],
+        let second = next
+            .filter(|_| walk && p.is_turn_done == 0 && !p.is_stunned())
+            .map(|n| {
+                let row = action(&b, uid, ext, map, b.rng.state, model, n, None);
+                json!({"match":row["match"],"kind":row["kind"],"target":row["target"],
                 "valid":row["valid"],"ap":row["cost"],"fat":row["fat"],"tile":row["tile"]})
-        });
+            });
         let zoc = if p.alive_on_map() {
             actor_zoc_count_at(&b, uid, p.tile)
         } else {
