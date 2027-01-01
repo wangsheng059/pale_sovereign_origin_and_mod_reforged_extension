@@ -4,6 +4,7 @@ local F = A.Frontline;
 
 F.frontlineEvalOpeningAndRescue <- function( _entity, F, agent, decision, info, myTile, inZoC, isShield, isRanged, isCaster, canWait, tacticalWait )
 {
+        if (canWait && F.losesWaitWindow(_entity)) canWait = false;
         // 0-rally. Bannerman Pre-Rally Approach: step 1-2 safe tiles closer to fleeing/breaking/wavering allies BEFORE blowing Rally!
         if (!inZoC && !_entity.getCurrentProperties().IsRooted
             && this.m.RallySteppedRound != ::Time.getRound()

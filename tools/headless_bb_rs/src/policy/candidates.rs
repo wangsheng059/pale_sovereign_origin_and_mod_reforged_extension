@@ -83,6 +83,36 @@ fn push_cand_dedup(alts: &mut Vec<CandidateAction>, cand: CandidateAction) {
     alts.push(cand);
 }
 
+/// A sparse root still needs a concrete response to a pending strike.
+/// Keep legal emergency defenses without forcing a stance on quiet turns.
+fn sparse_defense(ctx: &CandidateContext<'_>, options: &mut Vec<CandidateAction>) {
+    let CandidateContext { b, a, uid, my_zoc, foes, .. } = *ctx;
+    if !ctx.is_wide_enum || !options.iter().all(|c| matches!(c.kind, 1 | HOLD_PASS_KIND))
+        || !options.iter().any(|c| c.kind == 1) { return; }
+    let poised = foes.iter().any(|&i| {
+        let e = &b.actors[i];
+        if e.is_turn_done != 0 || e.is_stunned() || e.disarm_turns > 0 || e.morale == MORALE_FLEEING
+            || !b.turn_queue[b.tq_head..b.tq_tail].contains(&(i as u16)) { return false; }
+        let p = AttackProfile::primary_of(e);
+        let dist = b.map.tile_dist(e.tile, a.tile);
+        (e.wait_spent == 0 || e.ap >= p.ap_cost && e.can_afford_skill_fat(p.fat_cost))
+            && p.primary_reaches(&b.map,e,e.tile,&a,dist)
+            && (!p.is_ranged || has_usable_ammo(e) && crate::hex::can_aim(b,i,e.tile,a.tile))
+    });
+    if poised && a.has_shield() && a.skills & SK_SHIELDWALL != 0 && a.effects & EFF_SHIELDWALL == 0
+        && !a.is_live_slot_root_unusable(SSID_SHIELDWALL) {
+        let (ap,fat) = shieldwall_costs(b,uid);
+        if a.ap >= ap && a.can_afford_skill_fat(fat) {
+            let slot = a.find_skill_slot_idx(SSID_SHIELDWALL).map_or(-1, |i| i as i8);
+            options.push(CandidateAction::with_slot(5,slot,a.tile,-1,48));
+        }
+    }
+    if !poised && my_zoc == 0 && can_use_recover(&a) && a.fat > a.fat_rec.max(0) {
+        let slot = a.find_skill_slot_idx(SSID_RECOVER).map_or(-1, |i| i as i8);
+        options.push(CandidateAction::with_slot(2,slot,a.tile,-1,40));
+    }
+}
+
 /// Sort scored `(score, target_uid)` pairs descending and push up to `cap` candidates bound to `slot_idx`.
 fn push_top_targets_slot(
     alts: &mut Vec<CandidateAction>,
@@ -605,6 +635,7 @@ fn generate_candidates_inner<const EXISTS: bool>(b: &FlatBattleState, uid: usize
     support::add_uc_actions(&ctx, &mut alts);
     if EXISTS && !alts.is_empty() { return alts; }
     movement::add_movement_actions(&ctx, &mut alts, pri, arm_breaker_c, has_ranged_shot_now, sw_ap_c, min_foe_d);
+    sparse_defense(&ctx, &mut alts);
     finish_candidates::<EXISTS>(out, alts, max_k)
 }
 

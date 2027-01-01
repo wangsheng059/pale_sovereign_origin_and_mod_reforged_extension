@@ -721,19 +721,24 @@ AI.planRiderTurn <- function( _behavior, _actor, _role, _masterCtx, _bestCharge,
     local mountFatLeft = M.getMountFatigueAvailable(_actor);
     local readyNow = !M.isArenaChargeLocked() && M.chargeCooldownLeft(state, _actor) == 0 && riderFatLeft >= outlook.Cost.RiderFatigue && mountFatLeft >= outlook.Cost.MountFatigue && _actor.getActionPoints() >= outlook.Cost.AP;
     local canWait = readyNow && !state.Turn.Wheeled && !_actor.isWaitActionSpent() && ::Tactical.TurnSequenceBar.canEntityWait(_actor);
+    local playerPlan = this.HasPlanA && this.isPlayerAlliedFaction(_actor);
+    if (canWait && playerPlan && ::BGP.Autopilot.Frontline.losesWaitWindow(_actor)) canWait = false;
     if (canWait && !this.isEntityValid(this.findMentorInDanger(_masterCtx)))
     {
         local unacted = 0, contact = 1.0;
         foreach (foe in foes)
             if (!foe.Fleeing && !foe.Actor.isTurnDone())
             {
-                ++unacted;
+                if (!playerPlan || (foe.Free && foe.Walk > 0 && !foe.Actor.getCurrentProperties().IsStunned
+                    && !foe.Actor.getCurrentProperties().IsRooted && foe.Actor.getActionPoints() >= 2)) ++unacted;
                 if (foe.Free && foe.Pursue > 0.0 && origin.getDistanceTo(foe.Tile) - foe.Walk <= 1)
                     contact *= 1.0 - (foe.NearestAlly + 1 < origin.getDistanceTo(foe.Tile) ? T.PursueOther : foe.Pursue);
             }
         local helpers = 0;
         foreach (ally in this.cacheFor(_actor).Allies)
-            if (ally.Walker && !ally.Ranged && !ally.Actor.isTurnDone())
+            if (ally.Walker && !ally.Ranged && !ally.Actor.isTurnDone()
+                && (!playerPlan || (ally.Actor.getID() != _actor.getID() && ally.Actor.getActionPoints() >= 2
+                    && !ally.Actor.getCurrentProperties().IsRooted && !ally.Actor.getCurrentProperties().IsStunned)))
                 ++helpers;
         local bar = scoreBase * (helpers > 0 ? 1.35 : 1.0);
         local key = "wait:" + round;

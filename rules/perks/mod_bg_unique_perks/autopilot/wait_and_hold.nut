@@ -1373,7 +1373,7 @@ foreach (_k, _v in {
             return 0;
         local myInit = 0.0;
         try { myInit = _actor.getInitiative().tofloat(); } catch (e) { return 0; }
-        local myNextWait = myInit * 0.75;
+        local myNextWait = myInit * _actor.getCurrentProperties().InitiativeAfterWaitMult;
         local myTile = _actor.getTile();
         local crossovers = 0;
         foreach (foe in _info.Enemies)
@@ -1394,9 +1394,9 @@ foreach (_k, _v in {
             {
                 local eInit = 0.0;
                 try { eInit = foe.getInitiative().tofloat(); } catch (e) { continue; }
-                if (foe.isWaitActionSpent() && !foe.getSkills().hasSkill("perk.relentless"))
-                    eInit *= 0.75;
-                if (myNextWait < eInit && eInit < myInit)
+                if (foe.isWaitActionSpent())
+                    eInit *= foe.getCurrentProperties().InitiativeAfterWaitMult;
+                if (myNextWait <= eInit && eInit < myInit)
                     ++crossovers;
             }
         }
@@ -1413,13 +1413,14 @@ foreach (_k, _v in {
         local phase1Enemies = [];
         local phase1Allies = [];
         local preSlotWaitEnemies = [];
+        local earlierAllies = [];
         local phase1Set = {};
         local totalAfterMe = 0;
         local usedBar = false;
 
         try {
             local bar = ::Tactical.TurnSequenceBar;
-            if (bar != null && ("m" in bar) && ("CurrentEntities" in bar.m) && bar.m.CurrentEntities != null)
+            if (bar != null && bar.m.CurrentEntities != null)
             {
                 local list = bar.m.CurrentEntities;
                 local foundMe = false;
@@ -1442,6 +1443,8 @@ foreach (_k, _v in {
                     {
                         if (!e.isAlliedWith(_actor))
                             preSlotWaitEnemies.push(e);
+                        else
+                            earlierAllies.push(e);
                         continue;
                     }
                     if (e.isAlliedWith(_actor))
@@ -1456,6 +1459,13 @@ foreach (_k, _v in {
 
         if (!usedBar)
         {
+            // A weak reference can expire mid-read. Do not count a prefix twice.
+            phase1Enemies.clear();
+            phase1Allies.clear();
+            preSlotWaitEnemies.clear();
+            earlierAllies.clear();
+            phase1Set.clear();
+            totalAfterMe = 0;
             foreach (foe in _info.Enemies)
             {
                 if (foe.isTurnDone()) continue;
@@ -1473,8 +1483,8 @@ foreach (_k, _v in {
             {
                 if (bro.getID() == myID || bro.isTurnDone()) continue;
                 ++totalAfterMe;
-                if (bro.isWaitActionSpent()) continue;
                 if (bro.getMoraleState() == ::Const.MoraleState.Fleeing || bro.getCurrentProperties().IsStunned) continue;
+                if (bro.isWaitActionSpent()) { earlierAllies.push(bro); continue; }
                 phase1Allies.push(bro);
                 phase1Set[bro.getID()] <- true;
             }
@@ -1551,6 +1561,7 @@ foreach (_k, _v in {
             Phase1Enemies = phase1Enemies,
             Phase1Allies = phase1Allies,
             PreSlotWaitEnemies = preSlotWaitEnemies,
+            EarlierAllies = earlierAllies,
             Phase1Set = phase1Set,
             Phase1Shooters = phase1Shooters,
             ShootersBeforeSlot = shootersBeforeSlot,
@@ -1765,18 +1776,94 @@ foreach (_k, _v in {
     //   3) wait_surround_focus / wait_combo_inzoc: fast DPS waits for slower tanks/summons to build surround OR armor-shredders (Hammer/2H Mace/Xbow) to strip armor first, then piles on in Phase 2!
     //   4) wait_buff_expire: wait out an unacted enemy's expiring Shieldwall / Riposte / Spearwall before striking.
     //   5) wait_ranged_range: fast ranged bro with no enemy currently in weapon range waits for slower Phase-1 enemies to step into range.
+    // This is a local preference, not the legality gate for a private command.
+    function losesWaitWindow( actor )
+    {
+        local sk = actor.getSkills();
+        foreach (id in ["effects.rf_sprint", "effects.rf_between_the_eyes", "effects.rf_cheap_trick",
+            "effects.bleeding", "effects.spider_poison", "effects.goblin_poison"])
+            if (sk.hasSkill(id)) return true;
+        foreach (id in ["actives.reload_bolt", "actives.reload_handgonne"])
+        {
+            local reload = sk.getSkillByID(id);
+            if (reload != null && !reload.isHidden() && reload.isUsable() && reload.isAffordable()) return true;
+        }
+        local exploit = sk.getSkillByID("perk.rf_exploit_opening");
+        if (exploit != null && !exploit.isHidden()) return true;
+        local decisive = sk.getSkillByID("perk.rf_decisive");
+        if (decisive != null && decisive.m.Stacks > 0) return true;
+        local tempo = sk.getSkillByID("perk.rf_tempo");
+        if (tempo != null && tempo.m.HasCarriedOverInitiative && tempo.m.Stacks > 0) return true;
+        local opp = sk.getSkillByID("perk.rf_opportunist");
+        if (opp != null && opp.m.IsPrimed) return true;
+        foreach (id in ["perk.rf_combo", "perk.rf_double_strike", "perk.rf_vanquisher", "perk.rf_swift_stabs"])
+        {
+            local p = sk.getSkillByID(id);
+            if (p != null && p.m.IsInEffect) return true;
+        }
+        local va = sk.getSkillByID("perk.rf_vigorous_assault");
+        if (va != null && va.m.NumTilesMoved > 0) return true;
+        local tile = actor.getTile();
+        return tile != null && tile.Properties.Effect != null && tile.Properties.Effect.Type != null;
+    },
+
+    // Require a visible, mobile opponent to be able to enter a usable
+    // skill's range. Preserve immediate shots, summons and rescue actions.
+    function waitForApproach( actor, info, tb, caster )
+    {
+        local here = actor.getTile();
+        if (tb.MeleeBeforeSlot > 0 || tb.ShootersBeforeSlot > 0 || actor.getHitpointsPct() < 0.55
+            || here.getZoneOfControlCountOtherThan(actor.getAlliedFactions()) > 0
+            || this.computeWaitCrossoverThreats(actor, info) != 0) return null;
+        local possible = false, chain = false;
+        foreach (s in actor.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+        {
+            if (s.isHidden() || !s.isUsable() || !s.isAffordable()) continue;
+            local sid = s.getID();
+            if (["actives.pale_summon_skeleton", "actives.pale_summon_zombie", "actives.bgp_necro_raise",
+                "actives.raise_undead", "actives.bgp_necro_infusion", "actives.possess_undead",
+                "actives.bgp_corpse_explosion", "actives.pale_mounted_charge", "actives.rally_the_troops"].find(sid) != null)
+                return null;
+            local spell = ["actives.horror", "actives.miasma", "actives.root", "actives.insect_swarm",
+                "actives.pale_weaken", "actives.pale_soul_strike"].find(sid) != null;
+            if (!s.isAttack() && !spell) continue;
+            local range = s.getMaxRange();
+            if (range < 1) continue;
+            foreach (foe in info.Enemies)
+            {
+                if (foe.isHiddenToPlayer() || !foe.getTile().IsVisibleForPlayer) continue;
+                local target = foe.getTile(), d = here.getDistanceTo(target);
+                local reach = range + (s.isRanged() ? ::Math.max(0, here.Level - target.Level) : 0);
+                if (d >= s.getMinRange() && d <= reach && s.isUsableOn(target, here)) return null;
+                if (d <= reach || !(foe.getID() in tb.Phase1Set) || foe.isArmedWithRangedWeapon()
+                    || foe.getCurrentProperties().IsRooted || foe.getMoraleState() == ::Const.MoraleState.Fleeing
+                    || target.getZoneOfControlCountOtherThan(foe.getAlliedFactions()) > 0
+                    || !this.sameMeleeLayer(actor, foe) || 2 * (d - reach) > foe.getActionPoints()) continue;
+                if (caster && !spell) continue;
+                if (!caster && !s.isRanged() && (d > reach + 3 || s.getActionPointCost() < 5)) continue;
+                local p = actor.getCurrentProperties();
+                local after = (actor.getInitiative() - s.getFatigueCost() * p.FatigueToInitiativeRate)
+                    * p.InitiativeAfterWaitMult + p.InitiativeForTurnOrderAdditional;
+                local ahead = after > foe.getInitiative() + foe.getCurrentProperties().InitiativeForTurnOrderAdditional;
+                if (!caster && !s.isRanged() && !ahead) continue;
+                possible = true;
+                if (ahead) chain = true;
+            }
+        }
+        if (!possible) return null;
+        return { Reason = chain ? "wait_next_initiative" : "wait_target_approach",
+            Score = 510.0, SuppressMove = true, SuppressAttack = false };
+    },
+
     function evaluateTacticalWait( _actor, _info, _agent )
     {
         if (_actor == null || _info == null || _info.Enemies.len() == 0)
             return null;
         if (!::Autopilot.isUnderAIControl(_actor) || !::Autopilot.conf("bgpSmartFrontline"))
             return null;
-        if (this.isCasterRole(_actor))
+        if (!this.canMeaningfullyWait(_actor) || this.losesWaitWindow(_actor))
             return null;
-        if (!this.canMeaningfullyWait(_actor))
-            return null;
-        // Gen 57: Never spend Wait mid-turn after spending AP (preserves Reforged Tempo, Vigorous Assault, Combo, and Reach!),
-        // and never wipe `perk.rf_decisive` stacks once combat starts on Round 2+!
+        local caster = this.isCasterRole(_actor);
         // Gen 65 (`OpeningSlotMatch`): Ranged shooters who just climbed a 1-step opening high-ground perch on Round 1
         // while keeping full shooting AP MAY still Wait in Phase 1 for charging enemies to close distance!
         local hasMentor = false;
@@ -1790,17 +1877,15 @@ foreach (_k, _v in {
             && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0
             && cheapestMeleeW != null
             && _actor.getActionPoints() >= cheapestMeleeW.getActionPointCost()
-            && (_actor.getActionPointsMax() - _actor.getActionPoints()) <= 4
-            && ::Time.getRound() <= 4);
-        if ((!rngPerchReady && !engagedStepWaitOk && _actor.getActionPoints() < _actor.getActionPointsMax()) || _actor.getActionPoints() < 3
+            && cheapestMeleeW.isUsable() && cheapestMeleeW.isAffordable());
+        local partial = !rngPerchReady && !engagedStepWaitOk && _actor.getActionPoints() < _actor.getActionPointsMax();
+        if (_actor.getActionPoints() < 3
             || _actor.getCurrentProperties().IsStunned
             || _actor.getMoraleState() == ::Const.MoraleState.Fleeing)
             return null;
-        if (::Time.getRound() >= 2 && _actor.getSkills().hasSkill("perk.rf_decisive"))
-            return null;
         // Mode 4b (Anti-Riposte Wait): Even during favorable/endgame cleanup (e.g. final surviving Riposting Knight),
         // wait in Phase 1 rather than feeding low-hit melee swings into enemy Riposte (lets Riposte expire or allies soften/surround first).
-        if (_actor.getTile() != null
+        if (!caster && _actor.getTile() != null
             && _actor.getTile().getZoneOfControlCountOtherThan(_actor.getAlliedFactions()) > 0
             && !this.isRangedRole(_actor)
             && this.allInRangeMeleeBlockedByRiposte(_actor, _info))
@@ -1829,7 +1914,7 @@ foreach (_k, _v in {
             return null;
 
         local tb = this.inspectTurnBar(_actor, _info);
-        if (!tb.HasAnyoneLeftInPhase1 || tb.TotalAfterMe <= 0)
+        if ((!tb.HasAnyoneLeftInPhase1 && tb.EarlierAllies.len() == 0) || tb.TotalAfterMe <= 0)
             return null;
         // Never pass up a likely immediate lethal kill!
         if (this.canKillActiveTargetNow(_actor, _info))
@@ -1841,6 +1926,14 @@ foreach (_k, _v in {
         local isShield = ::BGP.hasShield(_actor);
         local isRanged = this.isRangedRole(_actor);
         local rnd = ::Time.getRound();
+        if (caster || partial || (isRanged && rnd > 1))
+            return this.waitForApproach(_actor, _info, tb, caster);
+        if (!inZoC && !isRanged && !isShield && rnd > 1 && cheapestMeleeW != null
+            && cheapestMeleeW.getActionPointCost() >= 5)
+        {
+            local timing = this.waitForApproach(_actor, _info, tb, false);
+            if (timing != null) return timing;
+        }
 
         // --- Mode 3 (Gen 90 Step 0.1C + Step 2): In-ZoC Surround (+5%/+10%) & Armor-Shred Synergy Wait ---
         // Strict zero-risk path: zero pre-slot melee threats, crossover == 0, shooters zero/screened (or engaged & healthy/armored),
@@ -1874,7 +1967,7 @@ foreach (_k, _v in {
                 }
             }
         }
-        if (inZoC && !isRanged && rnd <= 4
+        if (inZoC && !isRanged && cheapestMeleeW != null && cheapestMeleeW.isAffordable()
             && (strictMode3 || allowRelaxedMode3)
             && (tb.ShootersBeforeSlot == 0 || isShield || mode3HealthyEngaged || this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8))
             && !_actor.getSkills().hasSkill("effects.bleeding")
@@ -1889,7 +1982,8 @@ foreach (_k, _v in {
             {
                 if (foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
                 local ft = foe.getTile();
-                if (myTile.getDistanceTo(ft) <= myReach && ::Math.abs(myTile.Level - ft.Level) <= 1)
+                if (this.sameMeleeLayer(_actor, foe) && myTile.getDistanceTo(ft) <= myReach
+                    && ::Math.abs(myTile.Level - ft.Level) <= 1 && cheapestMeleeW.isUsableOn(ft, myTile))
                 {
                     reachFoes.push(foe);
                     if (!foe.isTurnDone())
@@ -1909,7 +2003,6 @@ foreach (_k, _v in {
                 {
                     local rft = rf.getTile();
                     local curSurr = rft.getZoneOfControlCountOtherThan(rf.getAlliedFactions());
-                    if (curSurr > 1) continue;
                     if (!strictMode3 && curSurr != 1) continue;
                     local needShred = (!selfIsShredder && rf.getArmor(::Const.BodyPart.Body) >= 150);
                     local hcMe = 80;
@@ -1918,12 +2011,14 @@ foreach (_k, _v in {
                         try { hcMe = cheapestMeleeW.getHitchance(rf); } catch (eHC3) {}
                     }
                     if (!strictMode3 && hcMe > 62) continue;
-                    local needSurr = strictMode3 ? (hcMe < 85) : (hcMe <= 62);
+                    local needSurr = curSurr <= 1 && (strictMode3 ? (hcMe < 85) : (hcMe <= 62));
                     if (!needSurr && (!strictMode3 || !needShred)) continue;
-                    foreach (ally in tb.Phase1Allies)
+                    local helpers = clone tb.Phase1Allies;
+                    helpers.extend(tb.EarlierAllies);
+                    foreach (ally in helpers)
                     {
                         if (ally.getID() == _actor.getID() || ally.getActionPoints() < 4
-                            || ally.isTurnDone() || ally.isWaitActionSpent()
+                            || ally.isTurnDone() || !this.sameMeleeLayer(ally, rf)
                             || this.isRangedRole(ally) || this.isCasterRole(ally)
                             || ally.getCurrentProperties().IsStunned || ally.getCurrentProperties().IsRooted)
                             continue;
@@ -1932,8 +2027,10 @@ foreach (_k, _v in {
                         local aw = ally.getMainhandItem();
                         local allyIsShredder = aw != null && (aw.isWeaponType(::Const.Items.WeaponType.Hammer)
                             || aw.isWeaponType(::Const.Items.WeaponType.Mace));
-                        if (strictMode3 && needShred && allyIsShredder && ally.getActionPoints() >= 6
-                            && dAF <= ally.getIdealRange() && ::Math.abs(aTile.Level - rft.Level) <= 1)
+                        local hitSkill = this.cheapestMeleeSkill(ally);
+                        if (strictMode3 && needShred && allyIsShredder && hitSkill != null
+                            && hitSkill.isUsable() && hitSkill.isAffordable() && hitSkill.isUsableOn(rft, aTile)
+                            && dAF <= hitSkill.getMaxRange() && ::Math.abs(aTile.Level - rft.Level) <= 1)
                         {
                             hasSynergyAlly = true;
                             break;
@@ -1948,7 +2045,8 @@ foreach (_k, _v in {
                                 if (nb.IsEmpty && ::Math.abs(nb.Level - rft.Level) <= 1 && aTile.getDistanceTo(nb) <= ::Math.floor(ally.getActionPoints() / 2))
                                 { hasOpenAdj = true; break; }
                             }
-                            if (hasOpenAdj && (needSurr || (strictMode3 && needShred && allyIsShredder)))
+                            if (hasOpenAdj && (needSurr || (strictMode3 && needShred && allyIsShredder
+                                && hitSkill != null && ally.getActionPoints() >= 2 * (dAF - 1) + hitSkill.getActionPointCost())))
                             {
                                 hasSynergyAlly = true;
                                 break;
@@ -1962,6 +2060,7 @@ foreach (_k, _v in {
             }
         }
 
+        if (!tb.HasAnyoneLeftInPhase1) return null;
         // --- Mode 4 (Gen 57): Safe `inZoC == 0` 2-Tile Polearm Stance-Expiry Wait ---
         // When an unengaged 2-tile Polearm (`!inZoC`) ONLY has `Shieldwall` / `Indomitable` targets within 1-turn reach,
         // at least one adjacent/2-tile target is pinned in allied ZoC and still in Phase 1 (`tb.Phase1Set`, so its stance expires before Phase 2!),

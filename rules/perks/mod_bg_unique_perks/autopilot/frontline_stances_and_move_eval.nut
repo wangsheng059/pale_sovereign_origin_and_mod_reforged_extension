@@ -4,6 +4,7 @@ local F = A.Frontline;
 
 F.frontlineEvalStancesAndMovement <- function( _entity, F, agent, decision, info, myTile, inZoC, isShield, isRanged, isCaster, canWait, tacticalWait )
 {
+        if (canWait && F.losesWaitWindow(_entity)) canWait = false;
         // 3. Shieldbearer urgent Mentor/backline peel intercept ONLY (routine frontline engagement uses Vanilla+Reforged `ai_engage_melee`!).
         local interceptPlan = null;
         if (isShield && !inZoC && !_entity.getCurrentProperties().IsRooted

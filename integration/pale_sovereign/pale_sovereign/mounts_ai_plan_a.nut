@@ -109,6 +109,7 @@ P.netRisk <- function( actor, tile, aloft )
 // lance. Wait once for an advancing fighter if the current hex is safe.
 P.waitForAirPrey <- function( actor, air, prey, failed )
 {
+    if (::BGP.Autopilot.Frontline.losesWaitWindow(actor)) return null;
     if (!F.isAirborne(actor) || prey.len() == 0 || !F.AI.isSkyHunter(actor)
         || actor.getCurrentProperties().IsRooted || actor.isWaitActionSpent()
         || !::Tactical.TurnSequenceBar.canEntityWait(actor)) return null;
@@ -137,7 +138,9 @@ P.waitForAirPrey <- function( actor, air, prey, failed )
             local w=foe.getMainhandItem();
             if (w==null || !w.isWeaponType(::Const.Items.WeaponType.Throwing) || dist<=w.getRangeMax()+1) continue;
         }
-        if (dist <= sk.getMaxRange() || dist > sk.getMaxRange() + 6) continue;
+        if (dist <= sk.getMaxRange() || dist > sk.getMaxRange() + 6
+            || foe.getCurrentProperties().IsRooted || foe.getMoraleState() == ::Const.MoraleState.Fleeing
+            || (dist - sk.getMaxRange()) * 2 > foe.getActionPoints()) continue;
         return {
             Mode = "wait", Key = key, Skill = null, SkillID = "wait_for_net", Target = null, TargetID = -1,
             TargetTile = here, StepTile = null, LandingTile = null, Plan = null, PaidAP = 0,

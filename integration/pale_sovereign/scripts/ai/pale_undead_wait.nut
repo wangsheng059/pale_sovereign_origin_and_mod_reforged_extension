@@ -21,7 +21,8 @@ this.pale_undead_wait <- ::inherit("scripts/ai/tactical/behavior", {
         local S = ::PaleSovereign;
         if (!S.isFormationUndead(_entity))
             return ::Const.AI.Behavior.Score.Zero;
-        if (_entity.isWaitActionSpent() || !::Tactical.TurnSequenceBar.canEntityWait(_entity))
+        if (_entity.isWaitActionSpent() || !::Tactical.TurnSequenceBar.canEntityWait(_entity)
+            || ::BGP.Autopilot.Frontline.losesWaitWindow(_entity))
             return ::Const.AI.Behavior.Score.Zero;
         if (_entity.getActionPoints() < 4 || _entity.getCurrentProperties().IsStunned
             || _entity.getMoraleState() == ::Const.MoraleState.Fleeing
@@ -34,26 +35,28 @@ this.pale_undead_wait <- ::inherit("scripts/ai/tactical/behavior", {
         if (expSk != null && !expSk.isHidden())
             return ::Const.AI.Behavior.Score.Zero;
 
-        // Ensure at least one other living unacted unit remains in Phase 1 so we never waste -25% Next-Round Initiative waiting last.
-        local hasPhase1After = false;
+        // Only the actual mentor can deliver the support. A previously
+        // deferred mentor already in the FIFO will still act before us.
+        local chief = S.chief();
+        if (chief == null || ::MSU.isNull(chief)) return ::Const.AI.Behavior.Score.Zero;
+        local mentorPending = false;
         try {
             foreach (e in ::Tactical.TurnSequenceBar.m.CurrentEntities)
             {
-                if (e != null && !::MSU.isNull(e) && e.getID() != _entity.getID() && e.isAlive() && !e.isDying()
-                    && !e.isTurnDone() && !e.isWaitActionSpent())
+                if (e != null && !::MSU.isNull(e) && e.getID() == chief.getID() && e.getID() != _entity.getID()
+                    && e.isAlive() && !e.isDying() && !e.isTurnDone())
                 {
-                    hasPhase1After = true;
+                    mentorPending = true;
                     break;
                 }
             }
         } catch (err) {}
-        if (!hasPhase1After)
+        if (!mentorPending)
             return ::Const.AI.Behavior.Score.Zero;
 
         local myTile = _entity.getTile();
         local myZone = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions());
         local isChamp = S.isChampionAI(_entity);
-        local chief = S.chief();
         local chiefAlive = chief != null && !::MSU.isNull(chief) && chief.isAlive() && !chief.isDying() && chief.isPlacedOnMap();
         local isEternalChamp = isChamp && chiefAlive && !chief.getSkills().hasSkill("actives.bgp_corpse_explosion");
 

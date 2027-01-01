@@ -105,6 +105,9 @@ fn waits_for_master(b: &FlatBattleState, uid: usize) -> bool {
     let near = b.map.tile_dist(a.tile, chief.tile);
     // The other oath, with a mortal pet, bursts corpses.
     !chief.has_skill_slot(SSID_CORPSE_EXPLOSION) && chief.is_turn_done == 0 && chief.ap >= 3 && !chief.is_stunned()
+        && b.turn_queue[b.tq_head..b.tq_tail].contains(&(m as u16))
+        && a.exploit_mask == 0 && a.bleed_stacks == 0 && a.combo_active == 0
+        && !crate::policy::frontier_skills::exposure::harmful_ground(b, a, a.tile)
         && chief.morale != MORALE_FLEEING && zones(b, m) == 0
         && (a.possessed_turns == 0 && has(SSID_POSSESS_UNDEAD) && near <= slot_range(chief, SSID_POSSESS_UNDEAD) + 1
             || a.infusion_turns == 0 && has(SSID_NECRO_INFUSION) && near <= slot_range(chief, SSID_NECRO_INFUSION) + 1

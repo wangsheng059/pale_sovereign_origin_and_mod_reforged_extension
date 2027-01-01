@@ -1446,9 +1446,8 @@ pub fn can_walk_and_match_rotation_swings(
 /// Estimates next-round base initiative after fatigue recovery, stripping one-round Adrenaline/Cover spikes.
 #[inline]
 fn next_round_unbaked_init_est(a: &FlatActor) -> f32 {
-    let fat_rec = a.fat_rec.max(0);
-    let fat_gain = (a.fat - (a.fat - fat_rec).max(0)).max(0) as f32;
-    (a.stat_initiative() + fat_gain).max(0.0)
+    // start_new_round orders the queue before on_actor_turn_start recovers fatigue.
+    a.effective_initiative()
 }
 
 /// Gen 90 Step 0.1(C): Strict zero-risk opening/contact surround & armor-shred synergy Wait predicate.
@@ -1463,7 +1462,7 @@ pub fn can_zero_risk_surround_wait_rs(
     eval_ap: i16,
     foes: &[usize],
 ) -> bool {
-    if uid >= b.n_actors || eval_tile < 0 || b.round > 4 {
+    if uid >= b.n_actors || eval_tile < 0 {
         return false;
     }
     let a = &b.actors[uid];
@@ -1475,11 +1474,7 @@ pub fn can_zero_risk_surround_wait_rs(
         return false;
     }
     // Must have another alive unacted actor remaining in the turn queue.
-    let other_in_tq = (b.tq_head..b.tq_tail).any(|i| {
-        let u = b.turn_queue[i] as usize;
-        u != uid && u < b.n_actors && b.actors[u].alive() && b.actors[u].is_turn_done == 0
-    });
-    if !other_in_tq {
+    if !b.has_pending_other(uid) || !a.can_afford_skill_fat(pri.fat_cost) {
         return false;
     }
     // 1) Zero tile hazard, DoT tick, or Reforged buff/stance window loss on Wait.
@@ -1510,9 +1505,9 @@ pub fn can_zero_risk_surround_wait_rs(
 
     let side = a.side;
     let eval_lvl = b.map.levels[eval_tile as usize];
-    let in_tq = |u: usize| -> bool {
-        (b.tq_head..b.tq_tail).any(|i| b.turn_queue[i] as usize == u)
-    };
+    let pending = b.turn_queue[b.tq_head..b.tq_tail].iter()
+        .fold(0u64, |mask, &u| mask | 1u64.checked_shl(u32::from(u)).unwrap_or(0));
+    let in_tq = |u: usize| pending & (1u64 << u) != 0;
     let my_next_init = next_round_unbaked_init_est(a);
     let has_relentless = (a.perks & PERK_RELENTLESS) != 0;
     let has_adr = (a.effects & EFF_ADRENALINE) != 0;
@@ -1535,7 +1530,7 @@ pub fn can_zero_risk_surround_wait_rs(
                 && !al.is_ranged()
                 && !al.is_chief()
                 && al.is_turn_done == 0
-                && al.wait_spent == 0
+                && in_tq(j) && al.wait_spent == 0
                 && al.ap >= 4
                 && !al.is_stunned()
                 && !al.is_rooted()
@@ -1570,7 +1565,7 @@ pub fn can_zero_risk_surround_wait_rs(
                 return false;
             }
         }
-        let pre_slot = fe.is_turn_done == 0 || in_tq(fi);
+        let pre_slot = fe.is_turn_done == 0 && (in_tq(fi) || b.tq_partial);
         if !fe.is_stunned() {
             let fe_pri = AttackProfile::primary_of(fe);
             let (_, fe_max_r) = if !fe.is_ranged() {
@@ -1580,7 +1575,7 @@ pub fn can_zero_risk_surround_wait_rs(
             };
             let fe_steps: i32 = if !fe.is_ranged() && fe.disarm_turns == 0 && !fe.is_rooted() {
                 let fe_atk_ap = (fe_pri.ap_cost as i32).max(4);
-                let fe_ap_pool = fe.ap.max(fe.ap_max) as i32;
+                let fe_ap_pool = if fe.wait_spent != 0 { fe.ap } else { fe.ap.max(fe.ap_max) } as i32;
                 let va_bonus = if (fe.perks & PERK_VIGOROUS_ASSAULT) != 0 && fe_atk_ap <= 4 && fe_ap_pool >= 9 {
                     1
                 } else {
@@ -1595,7 +1590,8 @@ pub fn can_zero_risk_surround_wait_rs(
             } else {
                 0
             };
-            if pre_slot {
+            if pre_slot && (fe.wait_spent == 0 || fe.ap >= fe_pri.ap_cost
+                || fe.can_continue_turn() && fe.ap >= 3) {
                 if fe.is_ranged() && !crate::policy::is_ranged_ammo_depleted(fe) {
                     if !shield_screened_rng && !engaged_healthy_rng_ok && d <= fe_pri.max_r + 1 {
                         return false;
@@ -1611,7 +1607,7 @@ pub fn can_zero_risk_surround_wait_rs(
                     }
                 }
             }
-            if !fe.is_ranged() && !has_relentless && d <= (fe_steps + fe_max_r).min(4) {
+            if !fe.is_ranged() && d <= (fe_steps + fe_max_r).min(4) {
                 if !has_adr && d <= 3 && (fe.effects & EFF_ADRENALINE) != 0 {
                     return false;
                 }
@@ -1619,7 +1615,7 @@ pub fn can_zero_risk_surround_wait_rs(
                 if fe.wait_spent != 0 && (fe.perks & PERK_RELENTLESS) == 0 {
                     fe_next_init *= 0.75;
                 }
-                if my_next_init > fe_next_init && (my_next_init * 0.75) < fe_next_init {
+                if !has_relentless && my_next_init > fe_next_init && (my_next_init * 0.75) <= fe_next_init {
                     n_crossovers += 1;
                     if d == 1 {
                         n_adj_crossovers += 1;
@@ -1627,7 +1623,7 @@ pub fn can_zero_risk_surround_wait_rs(
                 }
             }
         }
-        if !pre_slot && d <= max_tgt_dist && (eval_zoc == 0 || (d >= pri.min_r && d <= pri.max_r && dl <= 1)) {
+        if fe.is_turn_done != 0 && a.same_layer(fe) && d <= max_tgt_dist && (eval_zoc == 0 || (d >= pri.min_r && d <= pri.max_r && dl <= 1)) {
             done_targets[n_done_tgts] = fi;
             n_done_tgts += 1;
         }
@@ -1656,11 +1652,8 @@ pub fn can_zero_risk_surround_wait_rs(
     for &fi in &done_targets[..n_done_tgts] {
         let fe = &b.actors[fi];
         let cur_surround = zoc_count_at(b, fe.tile, fe.side);
-        if cur_surround > 1 {
-            continue;
-        }
         let hc_now = calc_hitchance(b, uid, fi, &pri);
-        let need_surround = hc_now < 85;
+        let need_surround = cur_surround <= 1 && hc_now < 85;
         let need_shred = fe.body_arm >= 150 && pri.arm_mult < 1.50;
         if !need_surround && !need_shred {
             continue;
@@ -1677,7 +1670,7 @@ pub fn can_zero_risk_surround_wait_rs(
                 || al.is_ranged()
                 || al.is_chief()
                 || al.is_turn_done != 0
-                || al.wait_spent != 0
+                || !in_tq(j) || !al.same_layer(fe) || al.disarm_turns > 0
                 || al.ap < 4
                 || al.is_stunned()
                 || al.is_rooted()
@@ -1692,7 +1685,8 @@ pub fn can_zero_risk_surround_wait_rs(
             // Already adjacent armor shredder ready to crack armor first
             if need_shred && al_is_shredder && d_al_fe <= al_pri.max_r
                 && (b.map.levels[al.tile as usize] - fe_lvl).abs() <= 1
-                && al.ap >= al_pri.ap_cost
+                && al.ap >= al_pri.ap_cost && al.can_afford_skill_fat(al_pri.fat_cost)
+                && al_pri.primary_reaches(&b.map, al, al.tile, fe, d_al_fe)
             {
                 return true;
             }
@@ -1712,7 +1706,9 @@ pub fn can_zero_risk_surround_wait_rs(
                         continue;
                     }
                     if rg_al.best_ap[nbu] < 99 && rg_al.best_ap[nbu] <= al.ap {
-                        if need_surround || (need_shred && al_is_shredder && al.ap - rg_al.best_ap[nbu] >= al_pri.ap_cost) {
+                        if (need_surround && al.has_zoc()) || (need_shred && al_is_shredder
+                            && al.ap - rg_al.best_ap[nbu] >= al_pri.ap_cost
+                            && al.can_afford_skill_fat(rg_al.best_fat[nbu] + al_pri.fat_cost)) {
                             return true;
                         }
                     }
