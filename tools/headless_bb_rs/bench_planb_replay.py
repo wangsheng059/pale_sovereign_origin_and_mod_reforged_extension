@@ -35,7 +35,9 @@ def main():
     ap.add_argument("--models", type=Path, default=ROOT / "plan_b_ai")
     ap.add_argument("--records", type=Path, default=ROOT / "claude_project/g92/live_ab")
     ap.add_argument("--extra-boards", type=Path, help="append fixed JSONL replay requests with rootId and crn_seed")
-    ap.add_argument("--cap", type=int, default=448, help="0 uses the normal time budget")
+    ap.add_argument("--cap", type=int, default=448, help="0 uses the selected time budget")
+    ap.add_argument("--standard-budget", action="store_true",
+                    help="match private launcher timing (500/1000 ms); default uses the server's wide mode")
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--threads", type=int, default=32)
     ap.add_argument("--output", type=Path, required=True)
@@ -56,13 +58,18 @@ def main():
     models = [args.models / f for f in ("gen88_afterstate.onnx", "gen88_afterstate_head.bin", "enemy_bc_v6.1.bin")]
     identity = dict(cap=args.cap, inputs=hashlib.sha256(data).hexdigest(),
                     models={m.name: hashlib.sha256(m.read_bytes()).hexdigest() for m in models})
+    # Preserve historical wide-mode identities and reject cross-budget comparisons.
+    if args.standard_budget:
+        identity["standard_budget"] = True
     reference = json.loads(args.compare.read_text(encoding="utf-8")) if args.compare else None
     if reference and reference["identity"] != identity:
-        ap.error("different inputs, models or cap")
+        ap.error("different inputs, models, cap or budget mode")
     env = dict(os.environ, RAYON_NUM_THREADS=str(args.threads),
                ORT_TRT_CACHE_DIR=str(Path("target/.trt_cache").resolve()))
     cmd = [args.exe.resolve(), "--replay-stdin", str(args.cap), "--model", models[0],
            "--head", models[1], "--enemy-bc", models[2]]
+    if args.standard_budget:
+        cmd.append("--standard-budget")
     # Warm the same set of batch shapes before measuring any timed runs.
     proc = subprocess.run(cmd, input=data * (args.repeat + 1), stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, env=env, timeout=180 * (args.repeat + 1))
@@ -102,7 +109,7 @@ def main():
     rates = [round(1000 * count / ms, 1) for count, ms in zip(sims, totals)]
     summary = dict(threads=args.threads, total_ms=[round(t, 2) for t in totals], sims=sims,
                    sims_per_sec=rates, median_sims_per_sec=statistics.median(rates), mismatches=errors)
-    report = dict(identity=identity, binary=hashlib.sha256(args.exe.read_bytes()).hexdigest(),
+    report = dict(identity=identity, budget_mode="standard" if args.standard_budget else "server_default", binary=hashlib.sha256(args.exe.read_bytes()).hexdigest(),
                   summary=summary, cases=results)
     for line in lines:
         if line.startswith("PROFILE "):
