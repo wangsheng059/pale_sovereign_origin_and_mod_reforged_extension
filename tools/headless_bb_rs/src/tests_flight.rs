@@ -875,6 +875,38 @@ fn indexed_charge_routes_match_exhaustive_plans_in_order() {
 }
 
 #[test]
+fn live_charge_targets_apply_only_to_the_original_activation() {
+    let mut rider = flying_rider_json(1, 0, 5, 5, "golden_eagle", "raptor", 3, false, -1, 1.12, 0.60, 5);
+    let target = base_unit(77, 1, 5, 8);
+    let make = |a: &Value| build_board(2,false,vec![a.clone(),target.clone()],vec![]);
+    let legal = make(&rider);
+    let plan = best_charge(&legal,0,1,false).expect("clear charge corridor");
+    rider["skTgtOk"] = json!({"actives.pale_mounted_charge":[], "actives.pale_spectral_charge":[77],
+                              "actives.slash":[]});
+    let mut b = make(&rider);
+    let current = |s: &FlatBattleState| generate_candidates_rs(s,0,32).iter().any(|c| c.kind == RiderAction::Charge as u8);
+    assert!(b.live_charge_allowed(0,1,true));
+    assert!(!b.live_charge_allowed(0,1,false));
+    assert!(!current(&b));
+    assert!(best_charge(&b,0,1,false).is_none());
+    assert!(!execute_charge(&mut b,0,&plan));
+    assert!(!b.is_root_skill_target_ok(0,None,SSID_PRIMARY_MELEE,1));
+    let mut next = b.clone();
+    start_new_round(&mut next);
+    assert!(next.live_charge_allowed(0,1,false));
+    let before = (b.actors[0].ap,b.actors[0].fat,b.actors[0].tile);
+    wait_actor_turn(&mut b,0);
+    assert_eq!((b.actors[0].ap,b.actors[0].fat,b.actors[0].tile),before);
+    assert!(b.is_root_skill_target_ok(0,None,SSID_PRIMARY_MELEE,1));
+    assert!(current(&b));
+    assert!(best_charge(&b,0,1,false).is_some());
+    rider["ws"] = json!(1);
+    assert!(!current(&make(&rider)), "a new real second-phase observation is authoritative");
+    rider["skTgtOk"]["actives.pale_mounted_charge"] = json!([77]);
+    assert!(current(&make(&rider)));
+}
+
+#[test]
 fn flight_four_quadrant_dive_and_airborne_charge_spearwall_and_brace() {
     let mut horse_rider = flying_rider_json(1, 0, 5, 5, "warhorse", "horse", 3, false, -1, 1.0, 1.0, 7);
     horse_rider["fl"] = json!(null);

@@ -536,6 +536,8 @@ pub(crate) fn each_charge(
     b: &FlatBattleState, uid: usize, start: &Launch, target: usize, spectral: bool, mut visit: impl FnMut(ChargePlan),
 ) {
     let (a, t) = (&b.actors[uid], &b.actors[target]);
+    if start.tile == a.tile && start.ap == 0 && start.fat == 0
+        && !b.live_charge_allowed(uid, target, spectral) { return; }
     let a_air = a.is_airborne();
     let t_air = t.is_airborne();
     // Quadrant 3 (§2.5): Ground -> Air is strictly forbidden for all ground & grounded-flyer chargers!
@@ -941,6 +943,7 @@ impl Charge {
 
 /// Carries out a planned charge. `false` when it could not be paid for.
 pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) -> bool {
+    if !b.live_charge_allowed(uid, plan.target, plan.spectral) { return false; }
     let Some(attack) = charge_attack(b, uid) else { return false };
     let (ap, fatigue, weapon_fatigue, mount_fat) = charge_cost(b, uid, &attack, plan.spectral, b.actors[uid].tile);
     let mut approach = b.actors[uid].soul;

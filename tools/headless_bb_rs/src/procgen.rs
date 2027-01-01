@@ -283,6 +283,7 @@ pub fn generate_procedural_battle(seed: u64, tier: u8, p_style: u8, e_family: u8
         live_root_uid: 0,
         live_root_orig_tile: -1,
         live_bag_disarm: None,
+        live_charge_targets: [None; 3],
         live_tame: None,
         live_root_orig_ap: 0,
         live_root_orig_fat: 0,

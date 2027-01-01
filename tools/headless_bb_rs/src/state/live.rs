@@ -248,6 +248,7 @@ fn parse_live_public_value_inner(
         live_root_uid: 0,
         live_root_orig_tile: -1,
         live_bag_disarm: None,
+        live_charge_targets: [None; 3],
         live_tame: None,
         live_root_orig_ap: 0,
         live_root_orig_fat: 0,
@@ -2987,6 +2988,14 @@ fn parse_live_public_value_inner(
                         }
                         if sid == "actives.companions_tame" {
                             state.live_tame = super::TameOffer::read(av, mask, state.round);
+                        }
+                        if arr_v.is_array() {
+                            match super::RiderAction::from_sid(sid) {
+                                Some(super::RiderAction::Charge) => state.live_charge_targets[0] = Some(mask),
+                                Some(super::RiderAction::Spectral) => state.live_charge_targets[1] = Some(mask),
+                                Some(super::RiderAction::Beast) => state.live_charge_targets[2] = Some(mask),
+                                _ => {}
+                            }
                         }
                         if uid < skill_maps.len() {
                             for si in 0..MAX_SKILL_SLOTS {

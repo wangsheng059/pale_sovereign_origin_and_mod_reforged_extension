@@ -187,6 +187,9 @@ pub struct FlatBattleState {
     pub live_root_uid: u16,
     pub live_root_orig_tile: i16,
     pub live_bag_disarm: Option<u64>,
+    // Charge, spectral charge and beast charge are stored outside normal slots.
+    // None means no observation. Some(0) is an authoritative empty menu.
+    pub(crate) live_charge_targets: [Option<u64>; 3],
     pub(crate) live_tame: Option<super::TameOffer>,
     pub live_root_orig_ap: i16,
     pub live_root_orig_fat: i16,
@@ -214,6 +217,31 @@ pub struct FlatBattleState {
 }
 
 impl FlatBattleState {
+    /// A wait can leave AP, fatigue and location unchanged while other actors
+    /// move. Root-only target lists cannot cross that activation boundary.
+    #[inline]
+    pub(crate) fn expire_live_targets(&mut self) {
+        self.live_has_sk_tgt_ok = false;
+        self.live_root_tile_ok = None;
+        self.live_root_step_rng_los = None;
+        self.live_bag_disarm = None;
+        self.live_charge_targets = [None; 3];
+    }
+
+    #[inline]
+    pub(crate) fn live_charge_allowed(&self, uid: usize, target: usize, spectral: bool) -> bool {
+        if !self.live_has_sk_tgt_ok || uid != self.live_root_uid as usize { return true; }
+        let a = &self.actors[uid];
+        let kind = if spectral { 1 } else if a.is_solo_flyer() { 2 } else { 0 };
+        let Some(mask) = self.live_charge_targets[kind] else { return true };
+        if a.tile != self.live_root_orig_tile || a.ap != self.live_root_orig_ap
+            || a.fat != self.live_root_orig_fat || a.used_skill != self.live_root_orig_us
+            || a.sim_swapped_in_turn != 0 || a.quick_hands_spent != a.live_qhs_at_root {
+            return true;
+        }
+        target < 64 && mask & (1u64 << target) != 0
+    }
+
     pub(crate) fn can_graft_to(&self, uid: usize, ti: usize) -> bool {
         if ti >= self.n_actors || uid == ti { return false; }
         let t = &self.actors[ti];
@@ -1431,7 +1459,7 @@ impl FlatBattleState {
             enemies_at_start, critical_budget_ms, recent_kill_tile, fire_tile_turns, blitzkrieg_used,
             onslaught_used, soul_chain_avail, soul_chain_thr, soul_bind_avail, skill_exec_seq,
             pending_death_bursts, n_pending_death_bursts, death_burst_defer_depth,
-            live_has_sk_tgt_ok, live_root_uid, live_root_orig_tile, live_bag_disarm, live_tame,
+            live_has_sk_tgt_ok, live_root_uid, live_root_orig_tile, live_bag_disarm, live_charge_targets, live_tame,
             live_root_orig_ap, live_root_orig_fat, live_root_orig_us, live_root_slot_tgt_mask,
             live_root_slot_has_mask, live_root_ssid_tgt_masks, n_live_root_ssid_tgt_masks,
             live_root_ssid_ambig_mask, expected_afterstate_mode, turn_prev_tiles, n_turn_prev_tiles,

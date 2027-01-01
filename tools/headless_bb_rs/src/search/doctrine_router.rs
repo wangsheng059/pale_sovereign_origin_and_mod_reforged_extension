@@ -683,6 +683,7 @@ mod tests {
             live_root_uid: 0,
             live_root_orig_tile: -1,
             live_bag_disarm: None,
+            live_charge_targets: [None; 3],
             live_tame: None,
             live_root_orig_ap: 0,
             live_root_orig_fat: 0,

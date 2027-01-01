@@ -663,6 +663,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
         b.active_uid = -1;
     }
     if b.actors[uid].cut_short == CutShort::Stopped && b.actors[uid].alive() {
+        if b.live_root_uid as usize == uid { b.expire_live_targets(); }
         let a = &mut b.actors[uid];
         a.cut_short = CutShort::Resuming;
         a.is_turn_done = 0;
@@ -1107,6 +1108,7 @@ pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
 
 #[inline]
 pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
+    if b.live_root_uid as usize == uid { b.expire_live_targets(); }
     b.actors[uid].talents.haunted = 0;
     b.actors[uid].break_rhythm();
     if b.active_uid == uid as i16 {
@@ -1165,6 +1167,7 @@ pub fn wait_actor_turn(b: &mut FlatBattleState, uid: usize) {
 
 /// Start a new round, process scheduled undead self-resurrections, and sort living actors descending by TurnOrderInitiative.
 pub fn start_new_round(b: &mut FlatBattleState) {
+    b.expire_live_targets();
     b.round += 1;
     if b.field.active {b.field.mud.retain(|&(_,end)|end>b.round);}
     b.active_uid = -1;
