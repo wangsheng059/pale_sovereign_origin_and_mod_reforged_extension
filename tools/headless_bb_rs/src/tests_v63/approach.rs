@@ -188,3 +188,29 @@ fn moving_into_melee_locks_a_bow_but_not_a_loaded_bolt() {
     b.actors[0].flags &= !FL_IS_LOADED;
     assert_eq!(walk_inputs(&b, t)[2], 0.0);
 }
+
+#[test]
+fn mud_changes_the_next_order_not_the_second_edge_of_a_paid_route() {
+    let mut b = board(vec![unit(1, 1, 4, 4), unit(2, 0, 4, 12)], vec![]);
+    let mud = 4 * 18 + 5;
+    let dest = mud + 1;
+    b.field.mud.push((mud, b.round + 2));
+    b.field.active = true;
+    let whole = crate::hex::compute_reachable(&b, 0, 4);
+    let public = crate::hex::compute_reachable_view(&PublicBoardView::from_state(&b), 0, 4);
+    assert_eq!(whole.best_ap, public.best_ap);
+    assert_eq!(whole.best_ap[dest as usize], 4);
+    assert_eq!(whole.best_steps[dest as usize], 2);
+    let mut walk = b.fast_clone(22);
+    assert!(walk_along(&mut walk, 0, dest, &whole));
+    assert_eq!(walk.actors[0].ap, 5);
+    assert!(walk_along(&mut b, 0, mud, &whole));
+    assert_eq!(b.actors[0].ap, 7);
+    let second = crate::hex::compute_reachable(&b, 0, 7);
+    assert_eq!(second.best_ap[dest as usize], 4);
+    // If a separate move starts in mud its quote includes the modifier
+    // all the way to the new endpoint.
+    assert_eq!(crate::hex::compute_reachable(&b, 0, 8).best_ap[dest as usize + 1], 8);
+    b.round += 2;
+    assert_eq!(crate::hex::compute_reachable(&b, 0, 4).best_ap[dest as usize + 1], 4);
+}
