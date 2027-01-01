@@ -2,8 +2,7 @@
 
 use super::{FlatBattleState, Talent, MORALE_CONFIDENT, MORALE_STEADY};
 
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Graves {
     /// Sides under `effects.rf_barrow_chant_debuff`, which any living shaman of the other side keeps up.
     pub chanted: [bool; 2],

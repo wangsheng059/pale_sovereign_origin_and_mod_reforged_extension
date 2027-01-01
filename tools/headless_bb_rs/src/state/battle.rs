@@ -39,8 +39,7 @@ pub struct CorpseGearInfo {
 
 /// Keep only initialized actors in the hot clone path. Dead actors retain their
 /// indices and full gear. Spare capacity is never read or copied between branches.
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Default)]
+#[derive(Default, PartialEq)]
 pub struct ActorRoster(Vec<FlatActor>);
 
 impl Clone for ActorRoster {
@@ -99,8 +98,7 @@ roster_range!(std::ops::RangeTo<usize>);
 roster_range!(std::ops::Range<usize>);
 roster_range!(std::ops::RangeInclusive<usize>);
 
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct FlatBattleState {
     pub map: Arc<FlatMap>,
     pub actors: ActorRoster,
@@ -1450,7 +1448,29 @@ impl FlatBattleState {
     }
 
     #[inline]
+    pub fn has_pending_other(&self, uid: usize) -> bool {
+        self.turn_queue[self.tq_head..self.tq_tail].iter().any(|&id| {
+            let i = usize::from(id);
+            i != uid && i < self.n_actors && self.actors[i].alive_on_map()
+                && self.actors[i].is_turn_done == 0 && !self.actors[i].non_combatant()
+        })
+    }
+
+    pub fn may_defer(&self, uid: usize) -> bool {
+        if uid >= self.n_actors { return false; }
+        let a = &self.actors[uid];
+        a.alive_on_map() && a.wait_spent == 0 && a.is_turn_done == 0 && !a.is_solo_flyer()
+            && !a.is_stunned() && !a.is_sleeping() && !a.is_swallowed()
+            && (a.can_second_wind_wait() || self.has_pending_other(uid))
+    }
+
+    #[inline]
     pub fn push_tq(&mut self, uid: u16) {
+        if self.tq_tail == MAX_TQ && self.tq_head > 0 {
+            self.turn_queue.copy_within(self.tq_head..self.tq_tail, 0);
+            self.tq_tail -= self.tq_head;
+            self.tq_head = 0;
+        }
         if self.tq_tail < MAX_TQ {
             self.turn_queue[self.tq_tail] = uid;
             self.tq_tail += 1;
@@ -1822,8 +1842,8 @@ impl FlatBattleState {
             if !e.alive() || e.non_combatant() || e.side == 0 || e.tile < 0 {
                 continue;
             }
-            let mut seen = (e.flags2 & FL2_PUBLIC_VIS_ROUND) != 0;
-            if !seen && !(e.enemy_reply && e.enemy_contact == super::EnemyContact::Undetected && c.concealed(ei)) {
+            let mut seen = (e.flags2 & FL2_PUBLIC_VIS_ROUND) != 0 || (e.enemy_reply && !c.is_mirror);
+            if !seen {
                 for ai in 0..c.n_actors {
                     let a = &c.actors[ai];
                     if !a.alive() || a.side != 0 || a.tile < 0 {

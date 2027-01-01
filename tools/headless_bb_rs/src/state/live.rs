@@ -516,10 +516,12 @@ fn parse_live_public_value_inner(
             a.va_root_tiles = a.va_tiles;
             a.prior_used_skill = av["priorUse"].as_bool().unwrap_or(false);
             a.used_skill = av.get("us").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
-            a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
+            a.wait_spent = u8::from(av["ws"].as_u64() == Some(1) || av["ws"].as_bool() == Some(true));
+            // The round boundary consumes this latch after clearing wait_spent.
+            a.waited_last_round = a.wait_spent;
             a.is_turn_done = (av["turnDone"].as_i64() == Some(1) || av["turnDone"].as_bool() == Some(true)) as u8;
             a.pri_is_cascade = av["pCascade"].as_bool().unwrap_or(false);
-            a.turn_started = (av["turnStarted"].as_i64() == Some(1)) as u8;
+            a.turn_started = u8::from(av["turnStarted"].as_i64() == Some(1) || av["turnStarted"].as_bool() == Some(true));
             a.berserk_spent = av.get("bs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.quick_hands_spent = av.get("qhs").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.live_qhs_at_root = a.quick_hands_spent;

@@ -23,8 +23,7 @@ pub enum CutShort {
 }
 
 /// What the AI of a unit cares about, in hundredths (`TargetPriority*Mult`, `BehaviorMult`).
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Taste {
     pub hit: u16,
     pub damage: u16,
@@ -105,8 +104,7 @@ impl Taste {
 /// Keep the frequently scanned identity, combat and layer fields together.
 /// Equipment and skill tables remain independently mutable in each simulation.
 #[repr(C)]
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FlatActor {
     pub uid: u16,
     pub side: u8,
@@ -2030,8 +2028,7 @@ impl PetSpawnProfile {
     }
 }
 
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct PaleCombatState {
     pub traits: u16,
     pub ward: u8,

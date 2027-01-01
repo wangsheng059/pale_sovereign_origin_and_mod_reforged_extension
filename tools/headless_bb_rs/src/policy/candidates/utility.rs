@@ -357,13 +357,10 @@ pub(super) fn add_wait_and_stances(
 ) {
     let CandidateContext { b, uid, a, side, my_zoc, foes, has_unacted_melee_2_4, engaged_allies_pre, is_wide_enum, .. } = *ctx;
 
-    if !a.is_solo_flyer() && a.can_second_wind_wait() {
+    if a.can_second_wind_wait() && b.may_defer(uid) {
         push_cand_dedup(alts, CandidateAction::new(1, a.tile, -1, 94));
-    } else if !a.is_solo_flyer()
-        && a.ap >= 2
-        && a.wait_spent == 0
-        && (a.perks & PERK_DECISIVE == 0 || b.round == 1)
-        && b.tq_head < b.tq_tail
+    } else if a.ap >= 2 && b.may_defer(uid)
+        && (is_wide_enum || a.decisive_stacks == 0)
     {
         let mut allow_wait = false;
         let mut suppress_wide_wait_crest = false;

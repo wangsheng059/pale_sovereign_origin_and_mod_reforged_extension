@@ -709,7 +709,7 @@ pub(crate) fn resolve_scheme_a_plan(
             }
             if fc.kind == 1 {
                 let ra_nr = &post1_nr.actors[root_uid];
-                let can_wait_nr = ra_nr.wait_spent == 0
+                let can_wait_nr = post1_nr.may_defer(root_uid) && probe_st.may_defer(root_uid)
                     && (base_ap_nr >= 2 || ra_nr.can_second_wind_wait());
                 if !can_wait_nr {
                     return None;

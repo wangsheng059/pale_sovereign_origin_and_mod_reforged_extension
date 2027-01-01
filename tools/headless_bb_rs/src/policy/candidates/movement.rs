@@ -4042,4 +4042,40 @@ pub(super) fn add_movement_actions(
             );
         }
     }
+    // A partial turn often has enough left for one useful step, but no
+    // attack. Do not fabricate an attack or expose the unit to a free hit.
+    if ctx.is_wide_enum && my_zoc == 0 && !a.is_rooted() && !active_stance_lock
+        && !standing_in_fire && !a.is_solo_flyer() && (2..4).contains(&a.ap) && n_active_foes > 0 && !all_flee_unreach
+        && alts.iter().all(|c| matches!(c.kind, 1 | HOLD_PASS_KIND))
+    {
+        let grid = compute_reachable(b, uid, a.ap);
+        let mut advance = Vec::new();
+        let mut screen = Vec::new();
+        let range = pri.max_r.max(1);
+        let before = (min_foe_d - range).abs();
+        let exposed = risk.cost(b, a.tile, 0.0);
+        for &t in &b.map.neighbors[a.tile as usize] {
+            if t < 0 || b.is_root_turn_prev_tile(uid, t) || b.occ_actor[t as usize] >= 0
+                || grid.best_steps[t as usize] != 1 || grid.best_ap[t as usize] > a.ap
+                || harmful_ground(b, &a, t) || crate::hex::actor_zoc_count_at(b, uid, t) > 0 { continue; }
+            let nearest = foes.iter().map(|&i| b.map.tile_dist(t, b.actors[i].tile)).min().unwrap_or(99);
+            let climb = b.map.levels[t as usize] - b.map.levels[a.tile as usize];
+            let safer = exposed - risk.cost(b, t, 0.0);
+            let gain = before - (nearest - range).abs();
+            if safer < 0.0 || climb < 0 || (nearest < min_foe_d && a.is_ranged() && nearest < range) { continue; }
+            let score = safer + f32::from(climb)*4.0 + gain as f32;
+            if gain > 0 && nearest < min_foe_d {
+                advance.push((score, t));
+            } else if score > 0.0 {
+                screen.push((score, t));
+            }
+        }
+        push_top_tiles(alts, &mut advance, 1, MOVE_ENGAGE_KIND, 52, 0);
+        push_top_tiles(alts, &mut screen, 1, 15, 52, 0);
+    }
+    if ctx.is_wide_enum && my_zoc == 0 && !standing_in_fire && !alts.is_empty()
+        && alts.iter().all(|c| c.kind == 1)
+    {
+        push_cand_dedup(alts, CandidateAction::new(HOLD_PASS_KIND, a.tile, -1, 36));
+    }
 }

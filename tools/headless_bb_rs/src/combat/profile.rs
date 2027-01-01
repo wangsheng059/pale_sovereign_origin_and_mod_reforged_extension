@@ -15,7 +15,7 @@ pub enum MountStrike {
     TailSting,
 }
 
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct AttackProfile {
     #[cfg(feature = "decision-trace")]
     pub source_slot: Option<usize>,

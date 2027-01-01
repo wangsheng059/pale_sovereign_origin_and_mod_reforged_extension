@@ -30,6 +30,87 @@ fn arbalester() -> Value {
 }
 
 #[test]
+fn wait_fifo_partial_ap_and_next_round_latch_survive_live_resume() {
+    let mut u = unit(1, 0, 4, 7);
+    u["ap"] = json!(3);
+    u["fat"] = json!(10);
+    u["turnStarted"] = json!(true);
+    let mut b = board(vec![u.clone(), arbalester(), unit(3, 0, 7, 9)], vec![]);
+    assert!(b.may_defer(0));
+    let choices = generate_candidates_rs(&b, 0, 32);
+    assert!(choices.iter().any(|c| c.kind == 1));
+    assert!(choices.iter().any(|c| matches!(c.kind, 15 | MOVE_ENGAGE_KIND)));
+    wait_actor_turn(&mut b, 0);
+    assert_eq!(&b.turn_queue[b.tq_head..b.tq_tail], &[1, 2, 0]);
+    assert_eq!((b.actors[0].ap,b.actors[0].fat), (3,10));
+    assert!(!b.may_defer(0));
+    assert_eq!(b.pop_tq(), Some(1));
+    wait_actor_turn(&mut b, 1);
+    assert_eq!(&b.turn_queue[b.tq_head..b.tq_tail], &[2,0,1]);
+    u["ws"] = json!(1);
+    let mut resumed = board(vec![u, arbalester()], vec![]);
+    assert_eq!(resumed.actors[0].waited_last_round, 1);
+    assert!(generate_candidates_rs(&resumed,0,32).iter().all(|c| c.kind != 1));
+    resumed.actors[0].init = 120;
+    resumed.actors[0].fat = 0;
+    let mut relentless = resumed.clone();
+    relentless.actors[0].perks |= PERK_RELENTLESS;
+    start_new_round(&mut resumed);
+    start_new_round(&mut relentless);
+    assert_eq!(resumed.pop_tq(), Some(1));
+    assert_eq!(relentless.pop_tq(), Some(0));
+    start_new_round(&mut resumed);
+    assert_eq!(resumed.pop_tq(), Some(0));
+}
+
+#[test]
+fn dead_or_completed_slots_do_not_count_and_second_wind_works_last() {
+    let mut b = board(vec![unit(1, 0, 4, 7), arbalester(), unit(3,0,8,7)], vec![]);
+    b.actors[1].is_turn_done = 1;
+    b.actors[2].flags &= !FL_ALIVE;
+    b.actors[0].ap = 1;
+    assert!(!b.may_defer(0));
+    b.actors[0].perks |= PERK_SECOND_WIND;
+    assert!(b.may_defer(0));
+    b.tq_head = MAX_TQ - 2;
+    b.tq_tail = MAX_TQ;
+    b.turn_queue[MAX_TQ-2..].copy_from_slice(&[1,2]);
+    wait_actor_turn(&mut b, 0);
+    assert_eq!(b.actors[0].ap, 4);
+    assert_eq!(&b.turn_queue[b.tq_head..b.tq_tail], &[1,2,0]);
+    assert!(!b.may_defer(0));
+}
+
+#[test]
+fn bush_omniscience_never_propagates_to_player() {
+    let mut b = board(vec![unit(1, 0, 4, 7), arbalester()],
+        vec![json!([4, 7, 0, 0, 0, 0, 1]), json!([4, 2, 0, 0, 0, 0, 1])]);
+    // Live packets contain only visible foes. Simulate loss of contact in a later round.
+    b.actors[1].flags2 &= !FL2_PUBLIC_VIS_ROUND;
+    let seen = b.enemy_reply_state(1);
+    assert!(PublicBoardView::from_state(&seen).is_actor_visible(0));
+    assert!(!PublicBoardView::from_state(&b).is_actor_visible(1));
+    assert!(!b.clone_public_belief(1, false).actors[1].alive());
+}
+
+#[test]
+fn alias_proof_checks_actual_target_and_slot_and_never_merges_adaptive_moves() {
+    let b = board(vec![unit(1,0,4,5),unit(2,1,4,6),unit(3,1,5,5)], vec![]);
+    let p = probe_regime_base_action(&b,0,0).unwrap();
+    assert_eq!(p.kind, ATTACK_PRIMARY_KIND);
+    let mut options = [CandidateAction::default(),p,CandidateAction::new(1,b.actors[0].tile,-1,10)];
+    options[1].dest_tile = b.actors[0].tile;
+    assert_eq!(crate::policy::root_alias(&b,0,0,&options), Some(1));
+    options[1].target_uid = 3 - p.target_uid;
+    assert_eq!(crate::policy::root_alias(&b,0,0,&options), None);
+    options[1] = p;
+    options[1].slot_idx += 1;
+    assert_eq!(crate::policy::root_alias(&b,0,0,&options), None);
+    options[1] = CandidateAction::new(MOVE_ENGAGE_KIND,b.actors[0].tile+1,-1,90);
+    assert_eq!(crate::policy::root_alias(&b,0,0,&options), None);
+}
+
+#[test]
 fn enemy_tracks_open_ground_beyond_vision_without_exposing_player_root() {
     let mut b = board(vec![unit(1, 0, 4, 17), arbalester()], vec![]);
     b.actors[1].flags2 &= !FL2_PUBLIC_VIS_ROUND;
@@ -49,59 +130,59 @@ fn enemy_tracks_open_ground_beyond_vision_without_exposing_player_root() {
 }
 
 #[test]
-fn unseen_bush_tracked_bush_and_scout_reveal_are_distinct() {
+fn enemy_sees_bush_before_scouting_and_after_round_change() {
     let mut b = board(
         vec![unit(1, 0, 4, 7), arbalester(), unit(3, 1, 4, 8)],
         vec![json!([4, 7, 0, 0, 0, 0, 1])],
     );
     let from = b.actors[1].tile;
     let to = b.actors[0].tile;
-    assert!(!b.tracks_foe(1, 0));
-    assert!(!can_aim(&b, 1, from, to));
+    assert!(b.tracks_foe(1, 0));
+    assert!(can_aim(&b, 1, from, to));
     assert!(b.tracks_foe(2, 0));
     let observer = b.enemy_reply_state(1);
-    assert!(!PublicBoardView::from_state(&observer).is_actor_visible(0));
-    assert!(!observer.clone_public_belief(7, false).actors[0].alive());
+    assert!(PublicBoardView::from_state(&observer).is_actor_visible(0));
+    assert!(observer.clone_public_belief(7, false).actors[0].alive());
     let scout = b.enemy_reply_state(2);
     assert!(PublicBoardView::from_state(&scout).is_actor_visible(0));
-    assert!(!b.can_pinpoint(1, from, 0));
+    assert!(b.can_pinpoint(1, from, 0));
     b.actors[0].enemy_contact = EnemyContact::Tracked;
     assert!(b.tracks_foe(1, 0));
-    assert!(!can_aim(&b, 1, from, to));
+    assert!(can_aim(&b, 1, from, to));
     b.observe_adjacent(2);
     assert_eq!(b.actors[0].enemy_contact, EnemyContact::Revealed);
     assert!(can_aim(&b, 1, from, to));
     assert_eq!(b.actors[0].flags2 & FL2_PUBLIC_VIS_ROUND, 0);
     start_new_round(&mut b);
     assert_eq!(b.actors[0].enemy_contact, EnemyContact::Tracked);
-    assert!(!can_aim(&b, 1, from, to));
+    assert!(can_aim(&b, 1, from, to));
 }
 
 #[test]
-fn first_contact_and_movement_keep_targeting_and_pursuit_separate() {
+fn enemy_can_target_bush_before_and_after_movement() {
     let mut b = board(
         vec![unit(1, 0, 4, 7), arbalester()],
         vec![json!([4, 7, 0, 0, 0, 0, 1])],
     );
     let reply = b.enemy_reply_state(1);
-    assert!(!PublicBoardView::from_state(&reply).is_actor_visible(0));
+    assert!(PublicBoardView::from_state(&reply).is_actor_visible(0));
     assert!(generate_enemy_min_cands_rs(&b, 1, 12)
         .iter()
-        .all(|c| c.target_uid != 0));
-    assert_eq!(crate::enemy_bc::generate_enemy_bc_cands_v6(&b, 1).1, 0);
+        .any(|c| c.target_uid == 0));
+    assert!(crate::enemy_bc::generate_enemy_bc_cands_v6(&b, 1).1 > 0);
     let start = b.actors[0].tile;
     assert!(move_actor(&mut b, 0, start - 1, 2, 4, 1));
     assert!(move_actor(&mut b, 0, start, 2, 4, 1));
     assert!(b.tracks_foe(1, 0));
     let reply = b.enemy_reply_state(1);
     assert!(PublicBoardView::from_state(&reply).is_actor_visible(0));
-    assert!(!can_aim(&reply, 1, reply.actors[1].tile, start));
+    assert!(can_aim(&reply, 1, reply.actors[1].tile, start));
     let (options, n) = crate::enemy_bc::generate_enemy_bc_cands_v6(&b, 1);
     assert!(
         n > 0
             && options[..n]
                 .iter()
-                .all(|c| c.act_type != crate::enemy_bc::EACT_ATTACK_RANGED)
+                .any(|c| c.act_type == crate::enemy_bc::EACT_ATTACK_RANGED)
     );
 }
 

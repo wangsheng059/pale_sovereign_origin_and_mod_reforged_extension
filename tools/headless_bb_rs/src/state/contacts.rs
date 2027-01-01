@@ -1,5 +1,5 @@
-//! Perception is asymmetric. An enemy can pursue a known opponent beyond
-//! vision, but a concealed actor is not automatically a legal shot.
+//! Perception is asymmetric. Enemy simulations see the whole company.
+//! Range, terrain and weapon legality remain independent of concealment.
 use super::{FlatActor, FlatBattleState, FL2_PUBLIC_VIS_ROUND};
 use serde_json::Value;
 
@@ -53,7 +53,7 @@ impl FlatBattleState {
                 || t.flags2 & FL2_PUBLIC_VIS_ROUND != 0
                 || self.map.tile_dist(a.tile, t.tile) <= 1;
         }
-        t.enemy_contact != EnemyContact::Undetected || self.map.tile_dist(a.tile, t.tile) <= 1
+        true
     }
 
     /// Test concealment from a prospective attack origin. Terrain/range,
@@ -70,7 +70,7 @@ impl FlatBattleState {
             return true;
         }
         if a.side == 1 || a.enemy_reply {
-            t.enemy_contact == EnemyContact::Revealed
+            true
         } else {
             !self.is_ai_ally(uid) || t.flags2 & FL2_PUBLIC_VIS_ROUND != 0
         }
@@ -122,12 +122,7 @@ impl FlatBattleState {
                     continue;
                 }
                 a.flags2 &= !FL2_PUBLIC_VIS_ROUND;
-                if a.alive_on_map()
-                    && !a.non_combatant()
-                    && (a.enemy_contact != EnemyContact::Undetected
-                        || a.is_airborne()
-                        || out.map.hides_entity[a.tile as usize] == 0)
-                {
+                if a.alive_on_map() && !a.non_combatant() {
                     a.flags2 |= FL2_PUBLIC_VIS_ROUND;
                 }
             }

@@ -18,7 +18,7 @@ def summarize(log):
                 continue
             if words[0] == "stat":
                 k, v = words[1].split("=")
-                stats[k] = int(v)
+                stats[k] = int(v) if v.lstrip("-").isdigit() else v
             elif words[0] == "reply" and words[4] == "wait":
                 _, req, actor, rnd, _, mat, override = words
                 group = "base" if mat == "true" else "override"

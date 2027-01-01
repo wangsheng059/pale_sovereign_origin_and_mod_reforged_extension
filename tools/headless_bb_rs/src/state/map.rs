@@ -3,8 +3,7 @@
 use super::MAX_TILES;
 
 /// Fast SplitMix64 / Xorshift64* deterministic RNG (64-bit, zero heap, ~1 ns/call).
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub struct FastRng {
     pub state: u64,
 }
@@ -42,8 +41,7 @@ impl FastRng {
 }
 
 /// Immutable per-map hex topology shared via `Arc<FlatMap>` (never copied on state clone!).
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FlatMap {
     pub width: usize,
     pub height: usize,

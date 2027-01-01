@@ -360,7 +360,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         RIDER_FIRST..=RIDER_LAST => u8::from(super::rider_actions::execute(b,uid,cand)),
         FOOT_CHARGE_KIND | WARCRY_KIND => u8::from(super::assault::execute(b,uid,cand)),
         0 => step_actor_regime(b, uid, fallback_regime),
-        1 => if b.actors[uid].wait_spent == 0 { 2 } else { 0 },
+        1 => if b.may_defer(uid) { 2 } else { 0 },
         2 => {
             if !b.actors[uid].is_uc_deathless() {
                 let pre_ap = b.actors[uid].ap;
@@ -642,7 +642,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     let geom_ok = can_fire && b.actors[ti].side != attacker.side
                         && b.can_pinpoint(uid, attacker.tile, ti)
                         && p.primary_reaches(&b.map, attacker, attacker.tile, &b.actors[ti], d);
-                    if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
+                    if geom_ok && (super::regime::capture_primary(uid, ti, &p) || execute_attack(b, uid, ti, &p)) { return 1; }
                 }
             }
             step_actor_regime(b, uid, fallback_regime)

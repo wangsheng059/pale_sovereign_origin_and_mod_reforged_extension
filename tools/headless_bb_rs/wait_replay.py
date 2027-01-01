@@ -75,6 +75,10 @@ def summarize(results):
             stats["same16"] += 1
             stats["same16_wait"] += base.get("kind") == 1
         kinds = [c["kind"] for c in r["rust_post_prune"]]
+        if r.get("shared_with_base"):
+            stats["shared"] += 1
+            kinds[0] = r["shared_with_base"]["kind"]
+            stats["shared_wait"] += kinds[0] == 1
         waits = [i for i,k in enumerate(kinds) if k == 1 or (k == 0 and t["first_wait"][i] == 16)]
         now = [i for i,k in enumerate(kinds) if k not in (0,1,57)]
         stats["base_and_wait_only"] += sorted(kinds) == [0,1]

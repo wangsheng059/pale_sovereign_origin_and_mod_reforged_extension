@@ -38,8 +38,7 @@ const IDS: &[&str] = &[
 const KNOWN: u32 = 1 << 31;
 const AIM: u32 = 1 << 30;
 
-#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
-#[derive(Default, Copy, Clone, Debug)]
+#[derive(Default, Copy, Clone, Debug, PartialEq)]
 pub(crate) struct HandGrant {
     perks: u32,
     slay: [u8; 4],

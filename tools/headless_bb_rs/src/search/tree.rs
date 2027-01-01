@@ -205,6 +205,7 @@ pub fn is_enemy_min_hvt_in_state(b: &FlatBattleState, uid: usize) -> bool {
 /// Supports both Side-0 Max nodes (`is_min_node == false`) and Side-1 Enemy HVT Min nodes (`is_min_node == true`).
 pub(super) struct PuctNode {
     pub(super) actor_uid: usize,
+    activation: Option<(u16, u8)>,
     pub(super) is_min_node: bool,
     pub(super) cands: Vec<CandidateAction>,
     pub(super) priors: Vec<f32>,
@@ -216,6 +217,16 @@ pub(super) struct PuctNode {
 }
 
 impl PuctNode {
+    fn at(mut self, board: &FlatBattleState) -> Self {
+        self.activation = Some((board.round, board.actors[self.actor_uid].wait_spent));
+        self
+    }
+
+    fn matches_activation(&self, board: &FlatBattleState, uid: usize, enemy: bool) -> bool {
+        self.actor_uid == uid && self.is_min_node == enemy &&
+            self.activation.is_none_or(|slot| slot == (board.round, board.actors[uid].wait_spent))
+    }
+
     pub(super) fn new(actor_uid: usize, cands: Vec<CandidateAction>, priors_opt: Option<&[f32]>) -> Self {
         Self::new_with_side(actor_uid, cands, priors_opt, false)
     }
@@ -252,6 +263,7 @@ impl PuctNode {
         };
         Self {
             actor_uid,
+            activation: None,
             is_min_node,
             cands,
             priors,
@@ -1009,7 +1021,7 @@ pub(super) fn descend_puct_to_frontier(
         }
         let (next_uid, is_min) = next_dec.unwrap();
         if let Some(child_idx) = arena[cur_node].children[act_idx] {
-            if arena[child_idx].actor_uid == next_uid && arena[child_idx].is_min_node == is_min {
+            if arena[child_idx].matches_activation(&b, next_uid, is_min) {
                 cur_node = child_idx;
                 continue;
             }
@@ -1725,7 +1737,7 @@ fn run_wave_batched_puct_gen79(
         let mut edge_child_idx: Vec<usize> = Vec::with_capacity(uniq_edges.len());
         for (ei, &(pn, pa, nu, is_min, wi)) in uniq_edges.iter().enumerate() {
             let child_idx = if let Some(ex) = arena[pn].children[pa] {
-                if arena[ex].actor_uid == nu && arena[ex].is_min_node == is_min {
+                if arena[ex].matches_activation(&descended[wi].state, nu, is_min) {
                     ex
                 } else if arena.len() < 448 {
                     let idx = arena.len();
@@ -1754,7 +1766,7 @@ fn run_wave_batched_puct_gen79(
                     } else {
                         (raw_cc, edge_priors[ei].clone())
                     };
-                    arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min));
+                    arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min).at(&descended[wi].state));
                     if is_min { min_nodes_expanded += 1; }
                     arena[pn].children[pa] = Some(idx);
                     idx
@@ -1787,7 +1799,7 @@ fn run_wave_batched_puct_gen79(
                 } else {
                     (raw_cc, edge_priors[ei].clone())
                 };
-                arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min));
+                arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min).at(&descended[wi].state));
                 if is_min { min_nodes_expanded += 1; }
                 arena[pn].children[pa] = Some(idx);
                 idx
@@ -1808,7 +1820,7 @@ fn run_wave_batched_puct_gen79(
                 if let Some((pn, pa, nu, is_min, _)) = d.pending_expand.take() {
                     if let Some(pos) = uniq_edges.iter().position(|&(epn, epa, enu, emin, _)| epn == pn && epa == pa && enu == nu && emin == is_min) {
                         let cidx = edge_child_idx[pos];
-                        if cidx > 0 && cidx < arena.len() {
+                        if cidx > 0 && cidx < arena.len() && arena[cidx].matches_activation(&d.state, nu, is_min) {
                             let c_arm = if wi % 2 == 0 {
                                 arena[cidx].select_puct(28.0)
                             } else {
@@ -2198,6 +2210,7 @@ fn run_wave_batched_puct_gen79(
                     if let (Some(c0), Some(ca)) = (arena[0].children[0], arena[0].children[alt]) {
                         if arena[c0].is_min_node && arena[ca].is_min_node
                             && arena[c0].actor_uid == arena[ca].actor_uid
+                            && arena[c0].activation == arena[ca].activation
                             && arena[ca].total_visits < 6
                         {
                             allow_min = false;
@@ -2292,7 +2305,7 @@ fn run_wave_batched_puct_gen79(
                             (raw_cc, m_priors[ei].clone())
                         };
                         let idx = arena.len();
-                        arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), true));
+                        arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), true).at(&d_ref.state));
                         min_nodes_expanded += 1;
                         arena[pn].children[pa] = Some(idx);
                     }
@@ -2310,7 +2323,7 @@ fn run_wave_batched_puct_gen79(
                 let mut extra_step: Option<(usize, CandidateAction)> = None;
                 if !d.is_terminal {
                     if let Some((pn, pa, nu, true, _)) = d.pending_expand.take() {
-                        if let Some(cidx) = arena[pn].children[pa] {
+                        if let Some(cidx) = arena[pn].children[pa].filter(|&idx| arena[idx].matches_activation(&d.state, nu, true)) {
                             let c_arm = arena[cidx].select_min_stage2(false, true);
                             d.path.push((cidx, c_arm));
                             d.depth += 1;
@@ -2449,35 +2462,10 @@ fn run_wave_batched_puct_gen79(
         }
     }
 
-    // Gen 88 Scheme A: Extract same-actor, same-turn principal variation (PV) follow-up from each root child node.
-    let mut root_follow_ups: Vec<Option<(CandidateAction, u32, u32)>> = vec![None; k];
-    if !arena.is_empty() {
-        let root_uid_n = arena[0].actor_uid;
-        for ci in 0..k.min(arena[0].children.len()) {
-            if let Some(child_idx) = arena[0].children[ci] {
-                let ch = &arena[child_idx];
-                if ch.actor_uid == root_uid_n && !ch.is_min_node && ch.total_visits >= 4 && !ch.cands.is_empty() {
-                    let fi_exp = ch.select_exploit();
-                    let pick_i = if fi_exp > 0 && ch.visits[fi_exp] >= 4 {
-                        fi_exp
-                    } else {
-                        let mut best_vi = 0usize;
-                        let mut best_v = 0u32;
-                        for j in 0..ch.visits.len() {
-                            if ch.visits[j] > best_v {
-                                best_v = ch.visits[j];
-                                best_vi = j;
-                            }
-                        }
-                        best_vi
-                    };
-                    if pick_i < ch.cands.len() && ch.visits[pick_i] >= 3 {
-                        root_follow_ups[ci] = Some((ch.cands[pick_i], ch.visits[pick_i], ch.total_visits));
-                    }
-                }
-            }
-        }
-    }
+    // Every tree edge completes or defers the entire current activation.
+    // Even the same actor in the child is a later slot. The decision layer
+    // probes the post-first-action board for affordable same-slot commands.
+    let root_follow_ups = Vec::new();
 
     ISMCTSResult {
         best_idx,
@@ -2533,7 +2521,7 @@ pub fn ismcts_search(
     let root_timer = super::profile::start();
     let root_view = PublicBoardView::from_state(state);
     let eff_k = effective_max_cands(state);
-    let cands: Vec<CandidateAction> = if mode_macro {
+    let mut cands: Vec<CandidateAction> = if mode_macro {
         let rt = if root_uid < state.n_actors && !root_view.is_stripped_enemy(root_uid) {
             state.actors[root_uid].tile
         } else {
@@ -2542,7 +2530,7 @@ pub fn ismcts_search(
         (0..4u8).map(|rg| CandidateAction { kind: 20 + rg, slot_idx: -1, dest_tile: rt, target_uid: -1, prio_q: 100 }).collect()
     } else {
         let c_state = root_view.as_public_state_for_cands();
-        generate_candidates_rs(c_state.as_ref(), root_uid, eff_k)
+        search_root_candidates(c_state.as_ref(), root_uid, eff_k)
     };
     super::profile::record(super::profile::Phase::RootCandidates, root_timer, cands.len());
     let k = cands.len().max(1);
@@ -2602,6 +2590,33 @@ pub fn ismcts_search(
         }
     }
 
+    if let Some(p) = computed_root_priors.as_mut() {
+        if !p.is_empty() && p.len() < k {
+            // The overflow action has no network logit. Use the neutral
+            // mean probability, then normalize every arm together.
+            p.resize(k, 1.0 / p.len() as f32);
+            let sum = p.iter().sum::<f32>().max(1e-6);
+            for prob in p { *prob /= sum; }
+        }
+    }
+    // A sampled hidden formation can change the default strategy. Share
+    // only on a single public position and keep slot zero as the baseline.
+    if !mode_macro && beliefs.len() == 1 {
+        if let Some(i) = root_alias(&beliefs[0], root_uid, fallback_regime, &cands) {
+            if let Some(p) = computed_root_priors.as_mut() {
+                if i < p.len() {
+                    let alias = p.remove(i);
+                    p[0] = p[0].max(alias);
+                    let sum = p.iter().sum::<f32>().max(1e-6);
+                    for prob in p { *prob /= sum; }
+                }
+            }
+            #[cfg(feature = "decision-trace")]
+            super::wait_trace::bind_base(cands[i]);
+            cands.remove(i);
+        }
+    }
+    let k = cands.len();
     let priors: Vec<f32> = match computed_root_priors.as_deref() {
         Some(p) if !p.is_empty() => {
             let mut v = Vec::with_capacity(k);

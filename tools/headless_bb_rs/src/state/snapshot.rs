@@ -1108,6 +1108,9 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             if a_val.get("cardVest").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_CRUS_CARDINAL_VEST; }
             if a_val.get("radScep").and_then(Value::as_bool).unwrap_or(false) { a.effects2 |= EFF2_CRUS_RADIANT_SCEPTER; }
             if a_val.get("radScepOn").and_then(Value::as_bool).unwrap_or(false) { a.rad_scep_aura_applied = true; }
+            a.wait_spent = u8::from(a_val["ws"].as_u64() == Some(1) || a_val["ws"].as_bool() == Some(true));
+            a.waited_last_round = a.wait_spent;
+            a.is_turn_done = u8::from(a_val["turnDone"].as_u64() == Some(1) || a_val["turnDone"].as_bool() == Some(true));
             if a_val.get("turnStarted").and_then(|x| x.as_i64().or_else(|| x.as_bool().map(|b| if b { 1 } else { 0 }))).unwrap_or(0) != 0 {
                 a.turn_started = 1;
             }

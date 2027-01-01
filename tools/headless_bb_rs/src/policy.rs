@@ -134,6 +134,8 @@ pub use orders::{
 };
 pub use playout::{playout_battle, playout_battle_with_deadline};
 pub use regime::{probe_regime_base_action, step_actor_regime, step_ordinary};
+pub(crate) use regime::root_alias;
+pub(crate) use candidates::search_root_candidates;
 pub use special::{
     execute_bgp_feint_rs, execute_devastating_sweep_rs, execute_dynamic_duo_select_rs,
     execute_dynamic_duo_shuffle_rs, execute_pale_soul_bind_rs, execute_pale_soul_chain_rs,

@@ -226,6 +226,18 @@ pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> 
     generate_candidates_inner::<false>(b, uid, max_k, max_k > 6)
 }
 
+/// Root search uses dynamic vectors. Preserve every ranked slot and append
+/// Wait if a large set of legal landing/flight tiles filled the NN tensor.
+pub(crate) fn search_root_candidates(b: &FlatBattleState, uid: usize, cap: usize) -> Vec<CandidateAction> {
+    let mut choices = generate_candidates_inner::<false>(b, uid, usize::MAX - 1, cap > 6);
+    if choices.len() > cap {
+        let tail_wait = choices[cap..].iter().find(|c| c.kind == 1).copied();
+        choices.truncate(cap);
+        choices.extend(tail_wait);
+    }
+    choices
+}
+
 /// Gen 88 Round 5.2 (4-Table Alignment): Generate all wide-enumerated candidates BEFORE `max_k` truncation (`Table 2`).
 pub fn generate_candidates_unpruned_rs(b: &FlatBattleState, uid: usize) -> Vec<CandidateAction> {
     generate_candidates_inner::<false>(b, uid, usize::MAX, true)

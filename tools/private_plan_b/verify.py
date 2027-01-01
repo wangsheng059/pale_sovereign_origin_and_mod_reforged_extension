@@ -234,8 +234,8 @@ if __name__ == "__main__":
             parser.error("Offline check requires a free candidate port")
     if args.running_pid is not None and (args.candidate or args.drop or args.offline or args.running_pid <= 0):
         parser.error("--running-pid requires an online installation and forbids shutdown tests")
-    if args.built and not args.candidate:
-        parser.error("--built requires --candidate")
+    if args.built and not (args.candidate or args.offline):
+        parser.error("--built requires --candidate or --offline")
     if args.candidate and (args.offline or not args.candidate.is_file()):
         parser.error("--candidate requires an existing binary and an online test")
     if args.drop and (args.offline or args.modes != [2]):

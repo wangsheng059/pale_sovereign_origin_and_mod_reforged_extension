@@ -626,6 +626,7 @@ pub(super) fn try_attacks_and_walls(
             }
             let ti = crate::policy::aim(b, uid, ti);
             let blow = crate::policy::blow_against(b, uid, ti, pri);
+            if super::capture_primary(uid, ti, &blow) { return Some(1); }
             execute_attack(b, uid, ti, &blow);
             return Some(1);
         }

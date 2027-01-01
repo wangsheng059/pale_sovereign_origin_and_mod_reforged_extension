@@ -1029,6 +1029,7 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
                 let public = state.clone_public_belief(rng_seed, false);
                 let action = headless_bb_rs::policy::probe_regime_base_action(&public, use_ruid, fallback_regime as u8);
                 resp["base_probe"] = action.as_ref().map(&cand_to_json).unwrap_or(Value::Null);
+                resp["shared_with_base"] = headless_bb_rs::search::base_binding().as_ref().map(&cand_to_json).unwrap_or(Value::Null);
                 resp["wait_trace"] = headless_bb_rs::search::wait_report(
                     &state, use_ruid, &dec.search_cands, action, fallback_regime as u8, rng_seed, en_aggro);
             }

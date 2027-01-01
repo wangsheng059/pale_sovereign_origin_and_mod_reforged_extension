@@ -18,12 +18,17 @@ pub struct WaitTrace {
 
 thread_local! {
     static COUNTS: RefCell<Vec<[[u32; 5]; 2]>> = const { RefCell::new(Vec::new()) };
+    static BINDING: std::cell::Cell<Option<CandidateAction>> = const { std::cell::Cell::new(None) };
 }
 
 pub fn begin_wait_trace(b: &mut FlatBattleState, uid: usize) {
     COUNTS.with(|c| c.borrow_mut().clear());
+    BINDING.set(None);
     b.actors[uid].wait_trace = WaitTrace { round: b.round, ..Default::default() };
 }
+
+pub(super) fn bind_base(c: CandidateAction) { BINDING.set(Some(c)); }
+pub fn base_binding() -> Option<CandidateAction> { BINDING.get() }
 
 pub(super) fn record(arm: usize, stage: usize, b: &FlatBattleState, uid: usize) {
     let t = b.actors[uid].wait_trace;

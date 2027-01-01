@@ -1,6 +1,6 @@
 --- mod_bg_unique_perks/autopilot/frontline_exec_modes.nut
 +++ mod_bg_unique_perks/autopilot/frontline_exec_modes.nut
-@@ -1,16 +1,266 @@
+@@ -1,16 +1,270 @@
 +// Execution dispatch modes for BGP_Frontline: Plan B atomic executor, step-attack validator, and Plan A mode handlers.
  local A = ::BGP.Autopilot;
  local F = A.Frontline;
@@ -256,8 +256,13 @@
              this.m.Mode = null;
              if (::Tactical.TurnSequenceBar.canEntityWait(_entity))
              {
-                 ::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
-+                if (this.m.PlanBExecTrack != null) this.m.PlanBExecTrack.Executed = true;
+-                ::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
++                local accepted = ::Tactical.TurnSequenceBar.entityWaitTurn(_entity);
++                if (this.m.PlanBExecTrack != null)
++                {
++                    if (accepted == true && _entity.isWaitActionSpent()) this.m.PlanBExecTrack.Executed = true;
++                    else this.m.PlanBExecTrack.Failure = "wait_not_accepted";
++                }
 +            }
 +            else if (this.m.PlanBExecTrack != null)
 +            {

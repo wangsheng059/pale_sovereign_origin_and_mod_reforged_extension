@@ -269,7 +269,7 @@ pub fn decide_plan_b_on_state(
             } else {
                 probs.clone()
             };
-            if want_root_screen
+            if want_root_screen && !state.may_defer(root_uid)
                 && check_fast_screen_eligible(
                     &screen_probs,
                     nn_val,
@@ -405,10 +405,10 @@ pub fn decide_plan_b_on_state(
         )
     };
     if nn_probs.is_none() && res.root_priors.is_some() {
-        nn_probs = res.root_priors.clone();
         nn_val = res.root_v_pre as f64;
         nn_ms = res.root_nn_ms;
     }
+    if res.root_priors.is_some() { nn_probs = res.root_priors.clone(); }
 
     let mut best_idx = res.best_idx;
     let mut best_cand = res.best_cand;

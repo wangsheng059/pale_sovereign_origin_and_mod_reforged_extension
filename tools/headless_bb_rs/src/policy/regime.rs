@@ -52,6 +52,9 @@ mod engagement;
 mod movement;
 mod opening;
 mod specialists;
+mod alias;
+pub(crate) use alias::root_alias;
+pub(super) use alias::capture_primary;
 
 // Gen 88 Scheme A: Zero-overhead root-only probe hook (disabled in all rollout threads; single Cell<bool> check).
 thread_local! {
@@ -118,12 +121,7 @@ pub fn probe_regime_base_action(
         !live_skills || before.has_skill_slot(ssid)
     };
     if ret == 2 {
-        let other_in_tq = (root.tq_head..root.tq_tail).any(|i| {
-            let u = root.turn_queue[i] as usize;
-            u != uid && u < root.n_actors && root.actors[u].alive()
-        });
-        let can_wait_norm = before.wait_spent == 0 && ((before.perks & PERK_DECISIVE) == 0 || root.round == 1) && other_in_tq;
-        if can_wait_norm || before.can_second_wind_wait() {
+        if root.may_defer(uid) {
             return Some(CandidateAction::new(1, before.tile, -1, 100));
         }
         return None;
@@ -450,13 +448,14 @@ pub fn step_actor_regime(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 
     if regime == REGIME_NO_FALLBACK || uid >= b.n_actors || uid >= b.actors.len() {
         return 0;
     }
-    match super::step_by_script(b, uid) {
+    let result = match super::step_by_script(b, uid) {
         Some(result) => result,
         None => match super::tactics::maw_to_shun(b, uid) {
             Some(maw) => step_away_from_maw(b, uid, regime, maw),
             None => step_ordinary(b, uid, regime),
         },
-    }
+    };
+    if result == 2 && !b.may_defer(uid) { 0 } else { result }
 }
 
 /// An ordinary step that does not end in the reach of a kraken.

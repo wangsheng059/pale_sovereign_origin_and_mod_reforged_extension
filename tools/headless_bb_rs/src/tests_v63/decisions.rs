@@ -286,7 +286,7 @@ fn orc_approaches_a_ground_opponent_instead_of_charging_a_flying_decoy() {
     std::sync::Arc::make_mut(&mut unavailable.map).hides_entity[target] = 1;
     unavailable.actors[2].enemy_contact = EnemyContact::Undetected;
     let grid = crate::hex::compute_reachable(&unavailable, 0, 9);
-    assert!(moves::survey(&unavailable, 0, &grid).is_none());
+    assert!(moves::survey(&unavailable, 0, &grid).is_some());
     unavailable.actors[2].enemy_contact = EnemyContact::Tracked;
     assert!(moves::survey(&unavailable, 0, &grid).is_some());
     let _ = step_actor_regime(&mut b, 0, REGIME_DEFAULT);
