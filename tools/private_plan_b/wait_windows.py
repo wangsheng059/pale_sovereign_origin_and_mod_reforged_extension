@@ -22,6 +22,11 @@ def phases(trial):
         if row[:1] != ["wt"]:
             continue
         _, rnd, who, own, what, ap, fat, ini, hp, spent, detail = row
+        if what == "damageCause":
+            hit = events[-1]
+            assert (hit["event"],hit["round"],hit["actor"],hit["hp"]) == ("damage",int(rnd),int(who),int(hp))
+            assert "cause" not in hit
+            hit["cause"] = detail
         events.append(dict(round=int(rnd), actor=int(who), own=own=="true", event=what,
                            ap=int(ap), fat=int(fat), ini=int(ini), hp=int(hp),
                            spent=spent=="true", detail=detail))
@@ -49,6 +54,8 @@ def skills(events, actor):
 
 def windows(trial):
     events, reasons = phases(trial)
+    mounted = {(int(r),int(a),int(ap)): name for r,a,ap,name in
+               re.findall(r"\[PrivatePB\] mountedWait (\d+) (\d+) (\d+) (\S+)",trial)}
     sources = {(int(r),int(a)): dict(ap=int(ap),threshold=int(t),path=path.strip())
                for r,a,ap,t,path in re.findall(r"\[PrivatePB\] waitSource (\d+) (\d+) (\d+) (\d+)([^\r\n]*)",trial)}
     slots = [i for i,e in enumerate(events) if e["event"] in ("start","resume")]
@@ -113,10 +120,13 @@ def windows(trial):
         used = [a["detail"] for a in duration if a["event"]=="fangsUsed"]
         assert len(used) <= 1 and all(b=="15/15/15" for b in bonuses)
         yield dict(wait=e,request=request,queue=queue,order=order,source=sources.get((rnd,who)), immediate=immediate,
+                   mountedReason=mounted.get((rnd,who,request["ap"])),
                    localConsidered=reasons[rnd,who,request["ap"]],resumeEnd=finish,
                    entryLoss=sum(int(a["detail"]) for a in ticks),
                    entryKilled=any(a["hp"]<=0 for a in ticks),
                    entrySources=[a["detail"] for a in entry if a["event"]=="damageCause"],
+                   damageEvents=[dict(phase=phase,loss=int(a["detail"]),hp=a["hp"],cause=a.get("cause"))
+                                 for phase,rows in (("entry",ticks),("exposure",harm)) for a in rows],
                    interveningTurns=sum(i<j<end for j in slots),
                    loss=sum(int(a["detail"]) for a in harm),
                    killed=any(a["hp"]<=0 for a in harm),
