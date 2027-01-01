@@ -844,7 +844,9 @@ pub(super) fn try_ranged_control(
             for &aim in &[b.map.neighbors[mid as usize][d], b.map.neighbors[mid as usize][(d + 1) % 6]] {
                 if aim < 0 || b.map.tile_dist(a.tile, aim) != 2 { continue; }
                 let (cone, nc) = handgonne_cone_tiles(&b.map, a.tile, aim, has_ta);
-                let (nf_hit, na_hit, _, tsc) = eval_aoe_tiles(b, side, &cone[..nc]);
+                let target = b.occ_actor[aim as usize];
+                let air = target >= 0 && b.actors[target as usize].is_airborne();
+                let (nf_hit, na_hit, _, tsc) = crate::policy::eval_aoe_tiles_layer(b, side, &cone[..nc], Some(air));
                 if na_hit == 0 && (nf_hit >= 2 || (nf_hit == 1 && foes.len() <= 2)) && tsc > best_sc {
                     best_sc = tsc;
                     best_aim = aim;
@@ -852,50 +854,9 @@ pub(super) fn try_ranged_control(
             }
         }
         if best_aim >= 0 {
-            let (cone, nc) = handgonne_cone_tiles(&b.map, a.tile, best_aim, has_ta);
-            let mut cone_tgts = [0usize; 9];
-            let mut n_hit = 0usize;
-            for &ct in &cone[..nc] {
-                let occ = b.occ_actor[ct as usize];
-                if occ >= 0 {
-                    let u = occ as usize;
-                    if b.actors[u].alive() && !b.actors[u].non_combatant() && b.actors[u].side != side {
-                        cone_tgts[n_hit] = u;
-                        n_hit += 1;
-                    }
-                }
-            }
-            if n_hit >= 1 {
-                let mut p = AttackProfile::primary_of(&a);
-                p.is_ranged = true;
-                p.is_aoe = true;
-                p.is_handgonne = true;
-                p.ap_cost = hg_ap;
-                p.fat_cost = hg_fat;
-                p.min_r = 2;
-                p.max_r = 3;
-                p.hit_bonus += 10;
-                p.dist_pen = a.quoted_dist(SSID_FIRE_HANDGONNE, -10);
-                if let Some((_, dm)) = a.find_skill_slot_with_meta(SSID_FIRE_HANDGONNE) {
-                    p.dmg_meta = dm;
-                    p.no_hitchance = (dm & SDMG_NO_HITCHANCE) != 0;
-                }
-                b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_add(1);
-                execute_attack(b, uid, cone_tgts[0], &p);
-                b.actors[uid].flags &= !FL_IS_LOADED;
-                for &extra_fi in &cone_tgts[1..n_hit] {
-                    if b.actors[uid].alive() && b.actors[extra_fi].alive() {
-                        let mut p_free = p;
-                        p_free.ap_cost = 0;
-                        p_free.fat_cost = 0;
-                        p_free.later_hit = true;
-                        execute_attack(b, uid, extra_fi, &p_free);
-                    }
-                }
-                b.death_burst_defer_depth = b.death_burst_defer_depth.saturating_sub(1);
-                if b.death_burst_defer_depth == 0 {
-                    flush_pending_death_bursts(b);
-                }
+            let cmd = CandidateAction::new(FIRE_HANDGONNE_KIND, best_aim, -1, 88);
+            if crate::policy::execute_candidate_rs(b, uid, &cmd, REGIME_NO_FALLBACK) == 1 {
+                record_regime_probe(cmd);
                 return Some(1);
             }
         }

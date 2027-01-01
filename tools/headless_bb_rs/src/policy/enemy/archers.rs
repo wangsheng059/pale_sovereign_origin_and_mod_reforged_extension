@@ -6,7 +6,7 @@ use super::strike::{fatigue_price, hurt, mount_fatigue_price, swing_hurt, target
 use super::survey::{is_bad_tile, Survey, PURSUE_OTHER};
 use crate::combat::{ai_hitchance, execute_attack, execute_wheel, hostiles_around, move_actor, wheel_tiles, AttackProfile};
 use crate::hex::{can_aim, compute_reachable, zoc_count_at_layer, ReachGrid};
-use crate::policy::{execute_candidate_rs, has_usable_ammo, is_ranged_ammo_depleted, CandidateAction, REGIME_NO_FALLBACK, RELOAD_KIND};
+use crate::policy::{execute_candidate_rs, has_usable_ammo, CandidateAction, REGIME_NO_FALLBACK, RELOAD_KIND};
 use crate::state::*;
 
 /// `PaleSovereign.FireAI`.
@@ -227,13 +227,8 @@ fn reloads_slowly(a: &FlatActor) -> bool {
 /// Action points of a reload he could do now.
 fn reload_cost(b: &FlatBattleState, uid: usize) -> Option<i16> {
     let a = &b.actors[uid];
-    if a.skills & SK_RELOAD == 0 || a.flags & FL_IS_LOADED != 0 || a.cannot_reload_in_saddle() || is_ranged_ammo_depleted(a) {
-        return None;
-    }
-    let gun = a.flags2 & FL2_HAS_FIREARM != 0;
-    let ssid = if gun { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD };
-    let (ap, fatigue) = a.slot_ap_fat(ssid, if gun { 6 } else { 4 }, 15);
-    (a.ap >= ap && a.can_afford_skill_fat(fatigue) && !a.is_live_slot_root_unusable(ssid)).then_some(ap)
+    let (ap, fatigue) = a.reload_quote()?;
+    (a.ap >= ap && a.can_afford_skill_fat(fatigue)).then_some(ap)
 }
 
 fn reload(b: &mut FlatBattleState, uid: usize) -> Option<u8> {

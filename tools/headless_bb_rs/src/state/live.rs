@@ -805,7 +805,7 @@ fn parse_live_public_value_inner(
             if av.get("canShRoot").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_SHAMAN_ROOT; }
             if av.get("canIns").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_INSECTS; }
             if av.get("canGWhip").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_GOBLIN_WHIP; }
-            if av.get("canHGon").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FIRE_HANDGONNE; a.flags2 |= FL2_HAS_FIREARM; }
+            if av.get("canHGon").and_then(|x| x.as_bool()).unwrap_or(false) { a.skills |= SK_FIRE_HANDGONNE | SK_RELOAD; a.flags2 |= FL2_HAS_FIREARM; }
             if av.get("canMort").and_then(|x| x.as_bool()).unwrap_or(false) {
                 a.skills |= SK_FIRE_MORTAR;
                 a.mortar_loaded = if av.get("mLoad").and_then(|x| x.as_bool()).unwrap_or(true) { 1 } else { 0 };

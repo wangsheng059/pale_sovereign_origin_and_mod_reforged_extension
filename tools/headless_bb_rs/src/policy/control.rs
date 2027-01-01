@@ -14,7 +14,7 @@ pub fn has_usable_ammo(a: &FlatActor) -> bool {
     if !a.is_ranged() {
         return true;
     }
-    if (a.flags & FL_IS_XBOW) != 0 {
+    if a.flags & FL_IS_XBOW != 0 || a.flags2 & FL2_HAS_FIREARM != 0 {
         (a.flags & FL_IS_LOADED) != 0
     } else {
         a.ammo > 0

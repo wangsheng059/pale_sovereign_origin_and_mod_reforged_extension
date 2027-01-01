@@ -18,7 +18,7 @@ use super::tactics::puncture_profile;
 use super::control::{
     execute_break_free_rs, execute_hold_steady_rs,
     execute_hook_shield_rs, execute_line_breaker_rs, execute_sm_stance_rs, execute_sm_tackle_rs,
-    has_adjacent_hostile_within_lvl1, has_valid_knockback_dest, is_ranged_ammo_depleted,
+    has_adjacent_hostile_within_lvl1, has_valid_knockback_dest,
 };
 use super::orders::{
     execute_company_order_rs, execute_officer_cmd_rs, execute_tactical_buff_targeted_rs,
@@ -1082,8 +1082,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         FIRE_HANDGONNE_KIND => {
             let a = b.actors[uid];
             let aim = cand.dest_tile;
-            let (hg_ap, fc) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 4);
+            let (hg_ap, fc) = a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, if b.has_own_ai(uid) { 4 } else { 5 });
             if (a.skills & SK_FIRE_HANDGONNE) != 0 && (a.flags & FL_IS_LOADED) != 0
+                && !a.is_live_slot_root_unusable(SSID_FIRE_HANDGONNE)
+                && aim >= 0 && (aim as usize) < b.map.n_tiles
                 && zoc_count_at_layer(b, a.tile, side, a.is_airborne()) == 0 && a.ap >= hg_ap
                 && a.can_afford_skill_fat(fc)
             {
@@ -1198,31 +1200,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
             step_actor_regime(b, uid, fallback_regime)
         }
         RELOAD_KIND => {
-            let a = b.actors[uid];
-            if (a.skills & SK_RELOAD) != 0
-                && (a.flags & FL_IS_LOADED) == 0
-                && !a.cannot_reload_in_saddle()
-                && !is_ranged_ammo_depleted(&a)
-                && zoc_count_at_layer(b, a.tile, side, a.is_airborne()) == 0
-            {
-                let is_fa_rl = (a.flags2 & FL2_HAS_FIREARM) != 0;
-                let (rl_ap, rl_fat) = if is_fa_rl {
-                    a.slot_ap_fat(SSID_RELOAD_HANDGONNE, 6, 15)
-                } else {
-                    a.bolt_reload_cost()
-                };
-                if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
-                    b.actors[uid].ap -= rl_ap;
-                    b.actors[uid].spend_skill_fat(rl_fat);
-                    b.actors[uid].flags |= FL_IS_LOADED;
-                    if b.actors[uid].ammo > 0 {
-                        b.actors[uid].ammo -= 1;
-                    }
-                    b.actors[uid].used_skill = 1;
-                    on_non_free_skill_executed(b, uid, rl_ap, false, false, false, false, false);
-                    return 1;
-                }
-            }
+            if super::reload_weapon(b, uid) {return 1;}
             step_actor_regime(b, uid, fallback_regime)
         }
         PASSING_STEP_KIND => {

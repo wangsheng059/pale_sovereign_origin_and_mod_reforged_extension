@@ -885,7 +885,7 @@ fn resolve_expected_hit(
             }
         }
         if prof.is_ranged && prof.front_id != FrontSkill::OrcShamanTotemGaze as u8 && !prof.is_corpse_shot && prof.mount_strike == super::profile::MountStrike::None {
-            if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
+            if prof.is_handgonne || b.actors[atk_uid].flags & FL_IS_XBOW != 0 {
                 b.actors[atk_uid].flags &= !FL_IS_LOADED;
             } else if b.actors[atk_uid].ammo > 0 {
                 b.actors[atk_uid].ammo -= 1;
@@ -2326,7 +2326,7 @@ fn resolve_hit_roll(
 
     // Ammo / reload state
     if prof.is_ranged && prof.front_id != FrontSkill::OrcShamanTotemGaze as u8 && !prof.is_corpse_shot && !prof.astray && prof.mount_strike == super::profile::MountStrike::None {
-        if (b.actors[atk_uid].flags & FL_IS_XBOW) != 0 {
+        if prof.is_handgonne || b.actors[atk_uid].flags & FL_IS_XBOW != 0 {
             b.actors[atk_uid].flags &= !FL_IS_LOADED;
         } else if b.actors[atk_uid].ammo > 0 {
             b.actors[atk_uid].ammo -= 1;

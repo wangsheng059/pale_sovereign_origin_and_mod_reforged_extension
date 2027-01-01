@@ -103,6 +103,7 @@ pub(crate) use enemy::{
     aim, aimed_shot, blow_against, can_charge_to, cavalry_weight, has_blow_at_hand, is_scripted, land_charge, rules_rites, rules_stances, strike_by_worth,
     take_root, wall_is_idle, wall_is_pointless, warcry_heard, whipped,
 };
+pub(crate) use equipment::reload_weapon;
 pub use equipment::{execute_juggernaut_charge, execute_qh_swap, juggernaut_charge_info};
 pub use execution::execute_candidate_rs;
 pub(crate) use execution::{rotation_pair_ok, take_passing_step};

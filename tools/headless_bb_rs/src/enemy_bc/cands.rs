@@ -62,7 +62,7 @@ pub fn generate_enemy_bc_cands_mode(
     }
     let a = &b.actors[uid];
     let side = a.side;
-    let my_zoc = zoc_count_at(b, a.tile, side);
+    let my_zoc = crate::hex::actor_zoc_count_at(b, uid, a.tile);
 
     let mut foes = [0usize; MAX_ACTORS];
     let mut nf = 0usize;
@@ -98,18 +98,9 @@ pub fn generate_enemy_bc_cands_mode(
     }
 
     // 2. Reload crossbow / handgonne when unloaded & safe
-    if (((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
-        && (a.flags & FL_IS_LOADED) == 0
-        && (a.skills & SK_RELOAD) != 0)
-        && my_zoc == 0
-    {
-        let is_fa = (a.flags2 & FL2_HAS_FIREARM) != 0;
-        let (rl_ap, rl_fat) = a.slot_ap_fat(
-            if is_fa { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD },
-            if is_fa { 6 } else { 4 },
-            15,
-        );
-        if a.ap >= rl_ap && (!a.uses_fatigue() || a.fat + rl_fat <= a.fat_max) {
+    let reload = a.reload_quote();
+    if let Some((rl_ap, rl_fat)) = reload.filter(|_| my_zoc == 0) {
+        if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
             push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                 act_type: EACT_HANDGONNE_MORTAR,
                 sub_op: ESUB_RELOAD,
@@ -1738,19 +1729,15 @@ pub fn generate_enemy_bc_cands_mode(
     }
 
     // 5e. Gen 90 EBC5 ③: Ranged & Goblin Turn-Level Combos (`Reload -> Shoot` & `Attack -> Retreat`, v5 whole-turn only!)
-    if enable_v5_macros && !is_v6
-        && ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
-        && (a.flags & FL_IS_LOADED) == 0
-        && a.ammo > 0
-        && a.ap >= 7
-        && my_zoc == 0
-    {
-        let is_gun = (a.flags2 & FL2_HAS_FIREARM) != 0;
-        let rel_ap: i16 = if is_gun { 4 } else { 4 };
-        let fire_ap: i16 = if is_gun { 3 } else { 3 };
-        let rel_fat: i16 = if is_gun { 15 } else { 15 };
-        let max_r = if is_gun { 2 } else { a.pri_max_r.max(6) as i32 };
-        if a.ap >= rel_ap + fire_ap && (!a.uses_fatigue() || a.fat + rel_fat + 5 <= a.fat_max) {
+    if let Some((rel_ap, rel_fat)) = reload.filter(|_| enable_v5_macros && !is_v6 && my_zoc == 0) {
+        let is_gun = a.flags2 & FL2_HAS_FIREARM != 0;
+        let (fire_ap, fire_fat) = if is_gun {
+            a.slot_ap_fat(SSID_FIRE_HANDGONNE, 3, 4)
+        } else {
+            (pri.ap_cost, pri.priced_fatigue(a))
+        };
+        let max_r = if is_gun { 2 } else { pri.max_r };
+        if a.ap >= rel_ap + fire_ap && a.can_afford_skill_fat(rel_fat + fire_fat) {
             let mut bt = -1i16;
             let mut bsc = -1e9f32;
             for &fi in &foes[..nf] {
@@ -1764,7 +1751,7 @@ pub fn generate_enemy_bc_cands_mode(
             if bt >= 0 {
                 push_ebc_dedup(&mut out, &mut n, EnemyBcCand {
                     act_type: EACT_ATTACK_RANGED, sub_op: ESUB_RELOAD_AND_SHOOT, dest_tile: a.tile, target_uid: bt,
-                    ap_cost: (rel_ap + fire_ap) as i8, fat_cost: (rel_fat + 5) as i8, aux_tile: -1,
+                    ap_cost: (rel_ap + fire_ap) as i8, fat_cost: (rel_fat + fire_fat) as i8, aux_tile: -1,
                 });
             }
         }
@@ -1866,11 +1853,8 @@ pub fn generate_enemy_bc_cands_mode(
         let mut best_srel_t = -1i16;
         let mut best_srel_ap = 0i8;
         let mut best_srel_fat = 0i8;
-        let want_srel = enable_v5_macros
-            && ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
-            && (a.flags & FL_IS_LOADED) == 0
-            && a.ammo > 0
-            && a.ap >= 6;
+        let moving_reload = reload.filter(|&(ap, _)| enable_v5_macros && a.ap > ap);
+        let want_srel = moving_reload.is_some();
 
         let nearest_foe_tile = b.actors[nearest_foe].tile;
         let has_hostile_spw = !crate::policy::is_spearwall_rusher_rs(&a)
@@ -2024,11 +2008,14 @@ pub fn generate_enemy_bc_cands_mode(
                     best_sa_fat = (m_fat + pri.fat_cost).min(120) as i8;
                 }
             }
-            if want_srel && ap_rem >= 4 && dz == 0.0 && (!a.uses_fatigue() || a.fat + m_fat + 15 <= a.fat_max) {
-                if best_srel_t < 0 || elev > b.map.levels[best_srel_t as usize] as f32 {
+            if let Some((rl_ap, rl_fat)) = moving_reload {
+                let steps = b.map.tile_dist(a.tile, t) as i8;
+                if a.ap - a.net_move_ap(m_ap, steps) >= rl_ap && dz == 0.0
+                    && a.can_afford_skill_fat(a.actor_move_fatigue(m_fat) + rl_fat)
+                    && (best_srel_t < 0 || elev > b.map.levels[best_srel_t as usize] as f32) {
                     best_srel_t = t;
-                    best_srel_ap = (m_ap + 4).min(120) as i8;
-                    best_srel_fat = (m_fat + 15).min(120) as i8;
+                    best_srel_ap = (m_ap + rl_ap).min(120) as i8;
+                    best_srel_fat = (m_fat + rl_fat).min(120) as i8;
                 }
             }
             if want_ssw && ap_rem >= sw_ap && d_near <= 4

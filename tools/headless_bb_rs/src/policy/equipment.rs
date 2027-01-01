@@ -9,6 +9,29 @@ use crate::combat::{AttackProfile, execute_attack};
 use crate::hex::zoc_count_at;
 use crate::state::*;
 
+/// Firing discharges the weapon. Reloading spends exactly one reserve
+/// round, including on a miss and regardless of the size of a gun volley.
+pub(crate) fn reload_weapon(b: &mut FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    let Some((ap, fatigue)) = a.reload_quote() else { return false };
+    if !a.alive_on_map() || a.is_stunned() || a.is_sleeping() || a.is_captive() || a.is_swallowed()
+        || a.ap < ap || !a.can_afford_skill_fat(fatigue) || crate::hex::actor_zoc_count_at(b, uid, a.tile) > 0 {
+        return false;
+    }
+    #[cfg(feature = "decision-trace")]
+    super::observation::mark(b, uid, None,
+        if a.flags2 & FL2_HAS_FIREARM != 0 { "actives.reload_handgonne" } else { "actives.reload_bolt" },
+        uid as i16, a.tile);
+    let a = &mut b.actors[uid];
+    a.ap -= ap;
+    a.spend_skill_fat(fatigue);
+    a.flags |= FL_IS_LOADED;
+    a.ammo -= 1;
+    a.used_skill = 1;
+    crate::combat::on_non_free_skill_executed(b, uid, ap, false, false, false, false, false);
+    true
+}
+
 /// Validate Reforged `actives.rf_swordmaster_charge` (`Juggernaut Charge`) from `uid` onto empty `dest_tile` (`dist 1..=2`).
 pub fn juggernaut_charge_info(b: &FlatBattleState, uid: usize, dest_tile: i16) -> Option<(usize, usize)> {
     if uid >= b.n_actors || dest_tile < 0 || (dest_tile as usize) >= b.map.n_tiles {

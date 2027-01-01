@@ -94,47 +94,17 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 return 0;
             }
             if cand.sub_op == ESUB_RELOAD_AND_SHOOT {
-                let (rel_ap, rel_fat) = b.actors[uid].bolt_reload_cost();
-                if b.actors[uid].ap >= rel_ap && b.actors[uid].can_afford_skill_fat(rel_fat) {
-                    b.actors[uid].ap -= rel_ap;
-                    b.actors[uid].pay_action_fatigue(rel_fat);
-                    b.actors[uid].flags |= FL_IS_LOADED;
-                    b.actors[uid].used_skill = 1;
-                    if b.actors[uid].alive() && b.actors[ti].alive() {
-                        if (b.actors[uid].flags2 & FL2_HAS_FIREARM) != 0 {
-                            let has_ta = (b.actors[uid].effects & EFF_TAKE_AIM) != 0;
-                            let (cone, nc) = handgonne_cone_tiles(&b.map, b.actors[uid].tile, b.actors[ti].tile, has_ta);
-                            let mut tgts = [0usize; 9];
-                            let mut nt = 0usize;
-                            for &ct in &cone[..nc] {
-                                let occ = b.occ_actor[ct as usize];
-                                if occ >= 0 && b.actors[occ as usize].alive() && b.actors[occ as usize].side != a.side {
-                                    tgts[nt] = occ as usize;
-                                    nt += 1;
-                                }
-                            }
-                            if nt >= 1 && b.actors[uid].ap >= 3 {
-                                let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                                p.is_ranged = true; p.is_aoe = true; p.is_handgonne = true;
-                                p.ap_cost = 3; p.fat_cost = 5; p.min_r = 1; p.max_r = 3;
-                                p.hit_bonus += 10; p.dist_pen = -10;
-                                execute_attack(b, uid, tgts[0], &p);
-                                b.actors[uid].flags &= !FL_IS_LOADED;
-                                for &ef in &tgts[1..nt] {
-                                    if b.actors[uid].alive() && b.actors[ef].alive() {
-                                        let mut pf = p; pf.ap_cost = 0; pf.fat_cost = 0;
-                                        execute_attack(b, uid, ef, &pf);
-                                    }
-                                }
-                            }
-                        } else {
-                            let p = AttackProfile::primary_of(&b.actors[uid]);
-                            execute_attack(b, uid, ti, &p);
-                        }
+                if !reload_weapon(b, uid) { return 0; }
+                if b.actors[uid].alive_on_map() && b.actors[ti].alive_on_map() {
+                    if a.flags2 & FL2_HAS_FIREARM != 0 {
+                        let cmd = CandidateAction::new(FIRE_HANDGONNE_KIND, b.actors[ti].tile, ti as i16, 0);
+                        execute_candidate_rs(b, uid, &cmd, REGIME_NO_FALLBACK);
+                    } else {
+                        let cmd = CandidateAction::new(ATTACK_PRIMARY_KIND, a.tile, ti as i16, 0);
+                        execute_candidate_rs(b, uid, &cmd, REGIME_NO_FALLBACK);
                     }
-                    return 1;
                 }
-                return 0;
+                return 1;
             }
             let ti = crate::policy::aim(b, uid, ti);
             let mut prof = AttackProfile::primary_of(&b.actors[uid]);
@@ -352,29 +322,20 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
         EACT_HANDGONNE_MORTAR => {
             if cand.sub_op == ESUB_STEP_AND_RELOAD {
                 let dst = cand.dest_tile;
-                let m_ap = ((cand.ap_cost as i16) - 4).max(2);
-                let m_fat = ((cand.fat_cost as i16) - 15).max(2);
-                let steps = b.map.tile_dist(a.tile, dst).clamp(1, 3) as i8;
-                if dst >= 0 && dst != a.tile {
+                let Some((ap, fat)) = a.reload_quote() else {return 0};
+                let m_ap = (i16::from(cand.ap_cost) - ap).max(0);
+                let m_fat = (i16::from(cand.fat_cost) - fat).max(0);
+                let moving = dst >= 0 && dst != a.tile;
+                if moving {
+                    if dst as usize >= b.map.n_tiles || m_ap == 0 {return 0;}
+                    let steps = b.map.tile_dist(a.tile, dst).clamp(1, 3) as i8;
                     if !move_actor(b, uid, dst, m_ap, m_fat, steps) {
-                        return if b.actors[uid].alive() { 1 } else { 0 };
+                        return u8::from(b.actors[uid].alive() && b.actors[uid].ap != a.ap);
                     }
                 }
-                if b.actors[uid].alive() && b.actors[uid].ap >= 4 && b.actors[uid].can_afford_skill_fat(15)
-                    && !b.actors[uid].cannot_reload_in_saddle()
-                {
-                    b.actors[uid].ap -= 4;
-                    b.actors[uid].pay_action_fatigue(15);
-                    b.actors[uid].flags |= FL_IS_LOADED;
-                    b.actors[uid].used_skill = 1;
-                }
-                1
-            } else if cand.sub_op == ESUB_RELOAD && !a.cannot_reload_in_saddle() {
-                b.actors[uid].ap -= cand.ap_cost as i16;
-                b.actors[uid].pay_action_fatigue(cand.fat_cost as i16);
-                b.actors[uid].flags |= FL_IS_LOADED;
-                b.actors[uid].used_skill = 1;
-                1
+                u8::from(reload_weapon(b, uid) || moving)
+            } else if cand.sub_op == ESUB_RELOAD {
+                u8::from(reload_weapon(b, uid))
             } else if cand.sub_op == ESUB_LOAD_MORTAR && cand.target_uid >= 0 {
                 let mu = cand.target_uid as usize;
                 if mu < b.n_actors && b.actors[mu].alive() && b.actors[mu].side == a.side {
@@ -391,32 +352,8 @@ pub fn execute_enemy_bc_cand(b: &mut FlatBattleState, uid: usize, cand: &EnemyBc
                 b.actors[uid].mortar_target_tile = cand.aux_tile;
                 1
             } else if cand.sub_op == ESUB_FIRE_HANDGONNE && cand.aux_tile >= 0 {
-                let has_ta = (b.actors[uid].effects & EFF_TAKE_AIM) != 0;
-                let (cone, nc) = handgonne_cone_tiles(&b.map, b.actors[uid].tile, cand.aux_tile, has_ta);
-                let mut tgts = [0usize; 9];
-                let mut nt = 0usize;
-                for &ct in &cone[..nc] {
-                    let occ = b.occ_actor[ct as usize];
-                    if occ >= 0 && b.actors[occ as usize].alive() && b.actors[occ as usize].side != a.side {
-                        tgts[nt] = occ as usize;
-                        nt += 1;
-                    }
-                }
-                if nt >= 1 {
-                    let mut p = AttackProfile::primary_of(&b.actors[uid]);
-                    p.is_ranged = true; p.is_aoe = true; p.is_handgonne = true;
-                    p.ap_cost = cand.ap_cost as i16; p.fat_cost = cand.fat_cost as i16;
-                    p.min_r = 2; p.max_r = 3; p.hit_bonus += 10; p.dist_pen = -10;
-                    execute_attack(b, uid, tgts[0], &p);
-                    b.actors[uid].flags &= !FL_IS_LOADED;
-                    for &ef in &tgts[1..nt] {
-                        if b.actors[uid].alive() && b.actors[ef].alive() {
-                            let mut pf = p; pf.ap_cost = 0; pf.fat_cost = 0;
-                            execute_attack(b, uid, ef, &pf);
-                        }
-                    }
-                    1
-                } else { 0 }
+                let cmd = CandidateAction::new(FIRE_HANDGONNE_KIND, cand.aux_tile, cand.target_uid, 0);
+                execute_candidate_rs(b, uid, &cmd, REGIME_NO_FALLBACK)
             } else {
                 step_ordinary(b, uid, REGIME_ENEMY_AGGRO)
             }

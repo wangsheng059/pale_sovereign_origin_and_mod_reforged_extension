@@ -210,22 +210,12 @@ pub(super) fn add_defensive_actions(
     if let Some(break_free) = break_free_candidate(&a) {
         push_cand_dedup(alts, break_free);
     }
-    if (a.skills & SK_RELOAD) != 0
-        && (a.flags & FL_IS_LOADED) == 0
-        && !is_ranged_ammo_depleted(&a)
-        && my_zoc == 0
-    {
-        let is_fa_rl = (a.flags2 & FL2_HAS_FIREARM) != 0;
-        let rl_ssid = if is_fa_rl { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD };
-        if !a.is_live_slot_root_unusable(rl_ssid) {
-            let rl_slot = a.find_skill_slot_idx(rl_ssid).map_or(-1, |i| i as i8);
-            let (rl_ap_c, rl_fat_c) = if is_fa_rl {
-                a.slot_ap_fat(SSID_RELOAD_HANDGONNE, 6, 15)
-            } else {
-                a.bolt_reload_cost()
-            };
-            if a.ap >= rl_ap_c && a.can_afford_skill_fat(rl_fat_c) {
-                push_cand_dedup(alts, CandidateAction::with_slot(RELOAD_KIND, rl_slot, a.tile, -1, 92));
+    if my_zoc == 0 {
+        if let Some((ap, fat)) = a.reload_quote() {
+            if a.ap >= ap && a.can_afford_skill_fat(fat) {
+                let sid = if a.flags2 & FL2_HAS_FIREARM != 0 { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD };
+                let slot = a.find_skill_slot_idx(sid).map_or(-1, |i| i as i8);
+                push_cand_dedup(alts, CandidateAction::with_slot(RELOAD_KIND, slot, a.tile, -1, 92));
             }
         }
     }

@@ -424,9 +424,8 @@ impl LiveActorSkillMap {
             50 => "actives.pale_banshee_wail".to_string(),
             51 => "actives.pale_horrific_wail".to_string(),
             52 => "actives.pale_ghost_touch".to_string(),
-            58 => self
-                .slot_sid_for_ssids(a, &[SSID_RELOAD, SSID_RELOAD_HANDGONNE])
-                .unwrap_or_else(|| self.pick_raw(a, &["actives.reload_bolt", "actives.reload_handgonne"])),
+            58 if a.flags2 & FL2_HAS_FIREARM != 0 => "actives.reload_handgonne".into(),
+            58 => "actives.reload_bolt".into(),
             59 => self
                 .slot_sid_for_ssids(a, &[SSID_GAIN_GROUND, SSID_PASSING_STEP, SSID_MOVE_UNDER_COVER])
                 .unwrap_or_else(|| {
@@ -1521,6 +1520,21 @@ impl FlatActor {
     /// Uses live/hydrated `SkillSlot` directly when present (avoiding double-discounting),
     /// falling back to template defaults + dynamic perk pricing (#73/#75/#77).
     #[inline]
+    pub fn reload_quote(&self) -> Option<(i16, i16)> {
+        let gun = self.flags2 & FL2_HAS_FIREARM != 0;
+        let sid = if gun { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD };
+        // Procedural crossbow actors can have only the weapon flags. A live
+        // slot list, when present, still controls the root decision.
+        if self.skills & SK_RELOAD == 0 && self.flags2 & FL2_LIVE_SKILLS != 0
+            || !gun && self.flags & FL_IS_XBOW == 0
+            || self.flags & FL_IS_LOADED != 0 || self.ammo <= 0 || self.cannot_reload_in_saddle()
+            || self.is_live_slot_root_unusable(sid) {
+            return None;
+        }
+        Some(if gun { self.slot_ap_fat(sid, 6, 15) } else { self.bolt_reload_cost() })
+    }
+
+    #[inline]
     pub fn bolt_reload_cost(&self) -> (i16, i16) {
         // A loaded crossbow adds the reload skill only after the shot.
         // Prefer a live quote. Earlier packets did not encode the mastery separately.
@@ -1808,7 +1822,7 @@ impl FlatActor {
                     }
                 }
                 SSID_WARCRY => self.flags2 |= FL2_HAS_WARCRY,
-                SSID_FIRE_HANDGONNE => { self.skills |= SK_FIRE_HANDGONNE; self.flags2 |= FL2_HAS_FIREARM; }
+                SSID_FIRE_HANDGONNE => { self.skills |= SK_FIRE_HANDGONNE | SK_RELOAD; self.flags2 |= FL2_HAS_FIREARM; }
                 SSID_RELOAD | SSID_RELOAD_HANDGONNE => self.skills |= SK_RELOAD,
                 SSID_FIRE_MORTAR => self.skills |= SK_FIRE_MORTAR,
                 SSID_LOAD_MORTAR => self.skills |= SK_LOAD_MORTAR,

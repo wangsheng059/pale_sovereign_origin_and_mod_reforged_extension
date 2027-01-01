@@ -40,29 +40,8 @@ pub(super) fn try_equipment_and_rally(
     }
 
     // 3. Reload crossbow / handgonne / mortar when unloaded & safe (uses SkillSlot live AP/Fat)
-    if (((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
-        && (a.flags & FL_IS_LOADED) == 0
-        && (a.skills & SK_RELOAD) != 0
-        && a.ammo > 0)
-        && my_zoc == 0
-        && !a.cannot_reload_in_saddle()
-    {
-        let is_fa = (a.flags2 & FL2_HAS_FIREARM) != 0;
-        let (rl_ap, rl_fat) = a.slot_ap_fat(
-            if is_fa { SSID_RELOAD_HANDGONNE } else { SSID_RELOAD },
-            if is_fa { 6 } else { 4 },
-            if is_fa { 15 } else if b.has_own_ai(uid) { 15 } else { 20 },
-        );
-        if a.ap >= rl_ap && a.can_afford_skill_fat(rl_fat) {
-            b.actors[uid].ap -= rl_ap;
-            b.actors[uid].pay_action_fatigue(rl_fat);
-            if b.actors[uid].ammo > 0 {
-                b.actors[uid].ammo -= 1;
-            }
-            b.actors[uid].flags |= FL_IS_LOADED;
-            b.actors[uid].used_skill = 1;
-            return Some(1);
-        }
+    if my_zoc == 0 && a.skills & SK_RELOAD != 0 && crate::policy::reload_weapon(b, uid) {
+        return Some(1);
     }
     // Exact vanilla `load_mortar_skill.nut`: Engineer reloads an ADJACENT allied unloaded Mortar (`SK_FIRE_MORTAR`), NOT self!
     if (a.skills & SK_LOAD_MORTAR) != 0 && my_zoc == 0 && a.ap >= 4 {
