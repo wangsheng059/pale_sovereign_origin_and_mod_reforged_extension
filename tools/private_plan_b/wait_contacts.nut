@@ -30,6 +30,10 @@
             if (bench.Active && this.m.Mode == "wait" && AI.isEntityValid(_entity) && AI.isPlayerAlliedFaction(_entity))
                 ::logInfo("[PrivatePB] mountedWait " + ::Time.getRound() + " " + _entity.getID()
                     + " " + _entity.getActionPoints() + " " + this.m.SkillID);
+            if (bench.Active && this.m.Mode == "move_only" && this.m.SkillID == "move_net_cover"
+                && AI.isEntityValid(_entity) && AI.isPlayerAlliedFaction(_entity) && this.m.StepTile != null)
+                ::logInfo("[PrivatePB] netCover " + ::Time.getRound() + " " + _entity.getID() + " "
+                    + _entity.getActionPoints() + " " + _entity.getTile().ID + " " + this.m.StepTile.ID);
             return __original(_entity);
         };
     });
