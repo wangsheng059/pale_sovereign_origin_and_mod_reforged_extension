@@ -94,6 +94,20 @@ def assemble(path, *, reference=False, candidate=False):
 
 
 def wait_guards(changes, parts):
+    key = AUTO + "/planb_board_serializer.nut"
+    # CurrentEntities is distinct from the all-actors fallback. An empty
+    # serialized list alone does not prove the active actor was last.
+    parts[key] = once(parts[key], 'local tqParts = [];', '''local tqParts = [];
+    local observedTail = false;''')
+    parts[key] = once(parts[key], 'if (!foundRoot)', '''if (foundRoot && tqParts.len() == 0 && seq == bar.m.CurrentEntities)
+                {
+                    local active = bar.getActiveEntity();
+                    observedTail = active != null && !::MSU.isNull(active) && active.getID() == rootID;
+                }
+                if (!foundRoot)''')
+    anchor = r'+ ",\"tq\":[" + tqJson + "]"'
+    parts[key] = once(parts[key], anchor, anchor + '\n        ' +
+                      r'+ (observedTail ? ",\"tqEmptyAt\":[" + rootID + "," + curRound + "]" : "")')
     key = AUTO + "/planb_client_and_hud.nut"
     anchor = "this.PlanB.InFlightStateSig = this.planBStateSig(_actor);"
     parts[key] = once(parts[key], anchor, anchor + """
