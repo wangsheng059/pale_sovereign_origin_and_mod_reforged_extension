@@ -736,3 +736,141 @@ try
 	}
 }
 catch (eDr) {}
+
+// ---------------------------------------------------------------------------
+// Reforged perk_rf_weapon_master (十八般兵器) & weapon mastery cleanup hooks
+// ---------------------------------------------------------------------------
+::BGP.HooksMod.hook("scripts/skills/perks/perk_rf_weapon_master", function(q)
+{
+	q.onEquip = @(__original) function( _item )
+	{
+		if (_item == null || !_item.isItemType(::Const.Items.ItemType.Weapon))
+			return;
+		// Only mainhand weapons drive RF_WeaponMaster so offhand dual-wield
+		// weapons cannot clobber or clear the mainhand perks.
+		if (_item.getCurrentSlotType() != ::Const.ItemSlot.Mainhand)
+			return;
+		// If a previous onEquip did not pass through onUnequip, remove stale
+		// temporary perks instead of letting PerksAdded.clear() leak them.
+		if (this.m.PerksAdded.len() > 0)
+		{
+			foreach (perkID in this.m.PerksAdded)
+			{
+				this.getContainer().removeByStackByID(perkID, false);
+			}
+			this.m.PerksAdded.clear();
+		}
+		return __original(_item);
+	};
+
+	q.onUnequip = @(__original) function( _item )
+	{
+		if (_item == null || !_item.isItemType(::Const.Items.ItemType.Weapon))
+			return;
+		if (_item.getCurrentSlotType() != ::Const.ItemSlot.Mainhand)
+			return;
+		if (::Tactical.isActive())
+		{
+			// Prevent a second unequip before onPayForItemAction from
+			// overwriting and leaking the previous OldPerks batch.
+			if (this.m.OldPerks.len() > 0)
+				this.removeOldPerks();
+			this.m.OldPerks = clone this.m.PerksAdded;
+			this.m.PerksAdded.clear();
+			return;
+		}
+		return __original(_item);
+	};
+});
+
+// Clarify RF_WeaponMaster tooltip: only perk groups present in the actor's perk tree qualify.
+::BGP.installWeaponMasterTooltip <- function()
+{
+	if (!("Reforged" in ::getroottable()) || !("UPD" in ::getroottable()))
+		return;
+	local applyDesc = function()
+	{
+		try
+		{
+			if (::Const.Perks.findById("perk.rf_weapon_master") == null)
+				return;
+			local desc = ::UPD.getDescription({
+				Fluff = "你已经完全明白，武器就像工具，做成各种不同的样子来应对不同的任务。于是你随身携带着一个小武器库，准备应对任何情况！",
+				Effects = [{
+					Type = ::UPD.EffectType.Passive,
+					Description = [
+						"当你装备主手武器时，若你在任意武器[特技|Concept.Perk]组中习得了第一、二个[特技|Concept.Perk]，无视[特技|Concept.Perk]层级，临时获得它武器类型对应的[特技|Concept.Perk]。",
+						"若是[非混种武器|Concept.HybridWeapon]，则也会获得第三个[特技|Concept.Perk]。",
+						"仅限该角色自身特技树内存在的武器[特技|Concept.Perk]组（若对应分支不在特技树中或已被精简移除，则不会赋予）。"
+					]
+				}]
+			});
+			::UPD.setDescription("perk.rf_weapon_master", "RF_WeaponMaster", ::Reforged.Mod.Tooltips.parseString(desc));
+		}
+		catch (eWM) {}
+	};
+	::Reforged.QueueBucket.FirstWorldInit.push(applyDesc);
+};
+::BGP.installWeaponMasterTooltip();
+
+// Remove active skills added onto weapons by axe/bow/crossbow/hammer mastery
+// when the mastery itself is removed while the weapon remains equipped.
+::BGP.removeWeaponSkillIDs <- function( _perk, _skillIDs )
+{
+	local c = null;
+	try { c = _perk.getContainer(); } catch (e) { c = null; }
+	if (c == null || ::MSU.isNull(c))
+		return;
+	local actor = null;
+	try { actor = c.getActor(); } catch (e) { actor = null; }
+	if (actor == null || ::MSU.isNull(actor))
+		return;
+	local items = actor.getItems();
+	if (items == null)
+		return;
+	foreach (slot in [::Const.ItemSlot.Mainhand, ::Const.ItemSlot.Offhand])
+	{
+		local weapon = items.getItemAtSlot(slot);
+		if (weapon == null || weapon == -1)
+			continue;
+		local list = null;
+		try { list = clone weapon.m.SkillPtrs; } catch (e) { list = null; }
+		if (list == null)
+			continue;
+		foreach (s in list)
+		{
+			if (s != null && !::MSU.isNull(s) && _skillIDs.find(s.getID()) != null)
+				weapon.removeSkill(s);
+		}
+	}
+};
+
+::BGP.hookMasteryRemoved <- function( _script, _ids )
+{
+	::BGP.HooksMod.hook(_script, function(q)
+	{
+		q.onRemoved = @(__original) function()
+		{
+			if (__original != null)
+				__original();
+			::BGP.removeWeaponSkillIDs(this, _ids);
+		};
+	});
+};
+
+::BGP.hookMasteryRemoved("scripts/skills/perks/perk_mastery_axe", ["actives.rf_bearded_blade", "actives.rf_hook_shield"]);
+::BGP.hookMasteryRemoved("scripts/skills/perks/perk_mastery_bow", ["actives.rf_arrow_to_the_knee"]);
+::BGP.hookMasteryRemoved("scripts/skills/perks/perk_mastery_crossbow", ["actives.rf_take_aim"]);
+::BGP.hookMasteryRemoved("scripts/skills/perks/perk_mastery_hammer", ["actives.rf_pummel"]);
+
+// Guard modular_vanilla's quick_shot.onAfterUpdate against garbage/detached skills
+// when perk_mastery_bow.onRemoved() removes rf_arrow_to_the_knee mid-update.
+::BGP.HooksMod.hook("scripts/skills/actives/quick_shot", function(q)
+{
+	q.onAfterUpdate = @(__original) function( _properties )
+	{
+		if (this.isGarbage() || this.m.Item == null || ::MSU.isNull(this.m.Item))
+			return;
+		return __original(_properties);
+	};
+});

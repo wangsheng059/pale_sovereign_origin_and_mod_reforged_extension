@@ -2393,8 +2393,9 @@ M.getPerkChance <- function( _actor )
 // 范围：长柄、带矛标签的武器、射程 2 的双手武器、双手砍刀，以及下面这张射程 1 的双手斧清单。新武器往表里加 ID 即可。
 // 在范围之内，武器自身还必须带有近战挥砍（Cutting）招式：长棒、长枪没有，所以不能斩马
 M.SlayAxes <- {};
-foreach (id in ["weapon.greataxe", "weapon.named_greataxe", "weapon.bardiche", "weapon.named_bardiche", "weapon.rf_battle_axe", "weapon.rf_poleaxe",
-    "weapon.heavy_rusty_axe", "weapon.named_heavy_rusty_axe", "weapon.orc_axe_2h", "weapon.longaxe", "weapon.named_longaxe",
+foreach (id in ["weapon.greataxe", "weapon.named_greataxe", "weapon.bardiche", "weapon.named_bardiche", "weapon.rf_battle_axe", "weapon.named_rf_battle_axe", "weapon.rf_poleaxe",
+    "weapon.heavy_rusty_axe", "weapon.named_heavy_rusty_axe", "weapon.orc_axe_2h", "weapon.longaxe", "weapon.named_longaxe", "weapon.woodcutters_axe",
+    "weapon.fathers_axe", "weapon.pale_fh_mirefang_axe",
     "weapon.rf_draugr_battle_axe", "weapon.rf_draugr_greataxe", "weapon.named_rf_draugr_bardiche"])
     M.SlayAxes[id] <- true;
 

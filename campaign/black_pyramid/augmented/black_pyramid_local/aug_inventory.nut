@@ -11,6 +11,29 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 // Hook items/item_container — pure Legends-style.
 ::mods_hookExactClass("items/item_container", function(cls) {
 
+	// Helper callbacks mirroring MSU's item_container equip/unequip hooks so
+	// custom dual-wield and Huge 2H branches still notify actor skills (e.g.
+	// weapon masteries and RF_WeaponMaster).
+	local fireSkillsOnEquip = function( _container, _item )
+	{
+		try
+		{
+			if (_container != null && ("Actor" in _container.m) && _container.m.Actor != null && !::MSU.isNull(_container.m.Actor) && _container.m.Actor.isAlive())
+				_container.m.Actor.getSkills().onEquip(_item);
+		}
+		catch (e) {}
+	};
+
+	local fireSkillsOnUnequip = function( _container, _item )
+	{
+		try
+		{
+			if (_container != null && ("Actor" in _container.m) && _container.m.Actor != null && !::MSU.isNull(_container.m.Actor) && _container.m.Actor.isAlive())
+				_container.m.Actor.getSkills().onUnequip(_item);
+		}
+		catch (e) {}
+	};
+
 	// equip() — when a 1H melee mainhand-class weapon is equipped while
 	// mainhand is full and offhand is free, place it directly into
 	// m.Items[Offhand][0] bypassing vanilla equip()'s slot-type
@@ -103,6 +126,10 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 
 			if (src != null)
 			{
+				local prevSlot = _item.getCurrentSlotType();
+				if (prevSlot != ::Const.ItemSlot.Bag && prevSlot != ::Const.ItemSlot.None)
+					fireSkillsOnUnequip(src, _item);
+
 				// Scan every slot type on the source container.
 				foreach (slotType, slotArr in src.m.Items)
 				{
@@ -130,7 +157,6 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 				// the item attached to the source (sprites, listeners)
 				// gets cleaned. Wrap in try/catch — some items don't
 				// implement these and we don't want a crash.
-				local prevSlot = _item.getCurrentSlotType();
 				try {
 					if (prevSlot == ::Const.ItemSlot.Bag)
 						_item.onRemovedFromBag();
@@ -257,6 +283,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 				// correct instance; the mask then applies on top and the
 				// attacks persist.
 				_item.onEquip();
+				fireSkillsOnEquip(this, _item);
 
 				maskOffhand2H(_item);
 
@@ -278,6 +305,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 			}
 
 			_item.onEquip();
+			fireSkillsOnEquip(this, _item);
 			actor.getSkills().update();
 			actor.setDirty(true);
 			return true;
@@ -330,6 +358,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 					_item.setCurrentSlotType(::Const.ItemSlot.Offhand);
 
 					_item.onEquip();
+					fireSkillsOnEquip(this, _item);
 					actor.getSkills().update();
 					actor.setDirty(true);
 					return true;
@@ -419,6 +448,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 		{
 			if (this.getItemAtSlot(::Const.ItemSlot.Offhand) == _item)
 			{
+				fireSkillsOnUnequip(this, _item);
 				_item.onUnequip();
 				_item.setContainer(null);
 				_item.setCurrentSlotType(::Const.ItemSlot.None);
@@ -454,6 +484,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 		{
 			if (this.getItemAtSlot(::Const.ItemSlot.Offhand) == _item)
 			{
+				fireSkillsOnUnequip(this, _item);
 				_item.onUnequip();
 				_item.setContainer(null);
 				_item.setCurrentSlotType(::Const.ItemSlot.None);
@@ -602,6 +633,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 				item.setContainer(this);
 				item.setCurrentSlotType(::Const.ItemSlot.Offhand);
 				item.onEquip();
+				fireSkillsOnEquip(this, item);
 				placed = true;
 			}
 			else if (slotType == ::Const.ItemSlot.Offhand
@@ -618,15 +650,15 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 				//   (b) our runtime masquerade was serialized too —
 				//       m.SlotType=Offhand, BlockedSlotType=null,
 				//       TwoHanded bit cleared, sentinel present.
-				// Either way, we re-apply the masquerade so runtime
-				// state is consistent, then direct-place. (maskOffhand2H
-				// is idempotent: clearing an already-cleared bit is a
-				// no-op, etc.)
-				maskOffhand2H(item);
+				// Either way, place first and notify skills while canonical
+				// fields remain intact (matching v1.5.78), then re-apply
+				// the masquerade idempotently.
 				this.m.Items[::Const.ItemSlot.Offhand][0] = item;
 				item.setContainer(this);
 				item.setCurrentSlotType(::Const.ItemSlot.Offhand);
 				item.onEquip();
+				fireSkillsOnEquip(this, item);
+				maskOffhand2H(item);
 				placed = true;
 
 				// If the mainhand has already been deserialized and
@@ -656,6 +688,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 				item.setContainer(this);
 				item.setCurrentSlotType(::Const.ItemSlot.Offhand);
 				item.onEquip();
+				fireSkillsOnEquip(this, item);
 				placed = true;
 			}
 
