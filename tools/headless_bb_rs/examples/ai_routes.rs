@@ -158,6 +158,13 @@ mod run {
                     || num(&observed["target"]) == target_id)
         };
         let ok = next.map(|n| walk && follow(&b, uid, ext, map, n));
+        // This branch inherits only the simulated board and random stream.
+        // The observed label is used solely for the final comparison.
+        let second = next.filter(|_| walk && p.is_turn_done == 0 && !p.is_stunned()).map(|n| {
+            let row = action(&b, uid, ext, map, b.rng.state, model, n, None);
+            json!({"match":row["match"],"kind":row["kind"],"target":row["target"],
+                "valid":row["valid"],"ap":row["cost"],"fat":row["fat"],"tile":row["tile"]})
+        });
         let zoc = if p.alive_on_map() {
             actor_zoc_count_at(&b, uid, p.tile)
         } else {
@@ -170,7 +177,7 @@ mod run {
                 .enumerate()
                 .all(|(i, v)| !v.alive_on_map() || b.occ_actor[v.tile as usize] == i as i16);
         json!({"kind":kind,"moved":moved,"cost":a.ap-p.ap,"fat":p.fat-a.fat,"tile":p.tile,"target":target_id,
-          "dist":distance,"match":eq,"follow":ok,"zoc":zoc,"hp":p.hp,"valid":valid,"code":code})
+          "dist":distance,"match":eq,"follow":ok,"second":second,"zoc":zoc,"hp":p.hp,"valid":valid,"code":code})
     }
 
     pub fn replay() {
@@ -217,7 +224,7 @@ mod run {
                     "live":o["skill"],"behavior":o["behavior"],"target":o["target"],"side":a.side,
                     "from":a.tile,"to":goal,"ap":a.ap,"native":native,"air":a.is_airborne(),"ridden":a.mount.riding,
                     "ranged":a.is_ranged(),"used":a.has_used_skill() as u8,"walked":a.tiles_moved,"waited":a.wait_spent,
-                    "startZoc":actor_zoc_count_at(&b,uid,a.tile),"apCost":num(&o["before"])-num(&o["after"]),
+                    "startHp":a.hp,"startZoc":actor_zoc_count_at(&b,uid,a.tile),"apCost":num(&o["before"])-num(&o["after"]),
                     "fatCost":num(&o["afterFat"])-num(&o["beforeFat"]),"base":base,"mix":mix});
                 if movement && goal >= 0 {
                     let grid = compute_reachable(&b, uid, a.ap);

@@ -116,7 +116,7 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
     }
     let blow = best_blow(b, uid);
     let standing = blow.as_ref().map_or(0.0, |(x, _)| standing_score(b, x));
-    let runs = charges::choose(b, uid, &field, standing);
+    let runs = charges::choose(b, uid, &field, standing, None);
     let mut picks = Picks::default();
     if let Some(run) = runs.best {
         picks.offer(run.net, Act::Charge(run));
@@ -171,12 +171,56 @@ pub(in crate::policy) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8>
     approach(b, uid, &field)
 }
 
+// The party compares charges using the same tactical survey as a native
+// rider. The rest of the party policy (orders, waits, weapons) stays separate.
+fn party_run(b: &FlatBattleState, uid: usize, grid: Option<&ReachGrid>) -> Option<Run> {
+    let a = &b.actors[uid];
+    let m = &a.mount;
+    if !m.riding || m.cooldown > 0 || m.charged || m.wheeled || m.disengaged
+        || a.is_rooted() || a.is_stunned() || !a.alive_on_map() {
+        return None;
+    }
+    let (ap, fat, _) = crate::combat::charge_price(b, uid, false)?;
+    if a.ap < ap || !a.can_afford_skill_fat(fat) || grid.is_some() && a.ap == ap {
+        return None;
+    }
+    let limit = i32::from(crate::combat::charge_range(a)) + 1 + i32::from(a.ap - ap);
+    if !b.actors[..b.n_actors].iter().any(|t| t.side != a.side && t.alive_on_map()
+        && b.map.tile_dist(a.tile, t.tile) <= limit) {
+        return None;
+    }
+    let field = Survey::of(b, uid);
+    let standing = best_blow(b, uid).as_ref().map_or(0.0, |(x, _)| standing_score(b, x));
+    charges::choose(b, uid, &field, standing, grid).best
+}
+
+pub(in crate::policy) fn party_charge(b: &mut FlatBattleState, uid: usize) -> bool {
+    party_run(b, uid, None).is_some_and(|run| carry_out(b, uid, &Act::Charge(run)))
+}
+
+pub(in crate::policy) fn party_launch(b: &FlatBattleState, uid: usize, grid: &ReachGrid) -> Option<i16> {
+    party_run(b, uid, Some(grid)).filter(|run| run.steps > 0).map(|run| run.start.tile)
+}
+
 fn carry_out(b: &mut FlatBattleState, uid: usize, act: &Act) -> bool {
     match act {
         Act::Charge(run) => {
             if run.start.tile != b.actors[uid].tile {
-                let grid = compute_reachable(b, uid, b.actors[uid].ap);
-                return ride_to(b, uid, &grid, run.start.tile);
+                let order = PendingCharge {
+                    origin: run.start.tile,
+                    landing: run.plan.landing(),
+                    target: run.plan.target as u16,
+                    target_tile: b.actors[run.plan.target].tile,
+                    sequence: b.skill_exec_seq,
+                };
+                if !move_actor(b, uid, run.start.tile, run.walk_ap, run.start.fat, run.steps) {
+                    return false;
+                }
+                let a = &mut b.actors[uid];
+                if a.alive_on_map() && a.mount.riding && a.tile == order.origin && b.skill_exec_seq == order.sequence {
+                    a.mount.pending_charge = Some(order);
+                }
+                return true;
             }
             execute_charge(b, uid, &run.plan)
         }

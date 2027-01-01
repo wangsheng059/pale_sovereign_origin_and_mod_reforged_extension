@@ -463,6 +463,12 @@ pub(super) fn add_movement_actions(
     }
     if my_zoc == 0 && !a.is_rooted() && !active_stance_lock && a.ap >= 4 {
         let rg = compute_reachable(b, uid, a.ap);
+        if a.mount.riding {
+            if let Some(tile) = crate::policy::enemy::riders::party_launch(b, uid, &rg) {
+                // Reuse the reach grid, keeping immediate attacks as separate alternatives.
+                push_cand_dedup(alts, CandidateAction::new(MOVE_ENGAGE_KIND, tile, -1, 108));
+            }
+        }
         if a.is_solo_flyer() && a.ap >= 8 {
             if let Some(tile) = crate::policy::flight::launch_tile(b, uid, &rg, a.flight.no_melee_turns >= 2) {
                 push_cand_dedup(alts, CandidateAction::new(MOVE_ENGAGE_KIND, tile, -1, 108));

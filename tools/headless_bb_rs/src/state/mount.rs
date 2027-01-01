@@ -259,6 +259,17 @@ impl MountTraits {
     }
 }
 
+/// One-shot intent created by a successful simulated approach only. Never
+/// sourced from the next live frame, and never carries a precomputed hit.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct PendingCharge {
+    pub target: u16,
+    pub target_tile: i16,
+    pub origin: i16,
+    pub landing: i16,
+    pub sequence: u32,
+}
+
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
 pub struct MountState {
     pub traits: MountTraits,
@@ -324,6 +335,7 @@ pub struct MountState {
     pub disengaged: bool,
     pub wheeled: bool,
     pub charged: bool,
+    pub pending_charge: Option<PendingCharge>,
     pub hunt_used: bool,
     pub shot_used: bool,
     pub start_tile: i16,
@@ -571,6 +583,7 @@ impl MountState {
             disengaged: on("dis"),
             wheeled: on("whl"),
             charged: on("chg"),
+            pending_charge: None,
             hunt_used: on("hnt"),
             shot_used: on("sht"),
             start_tile: v["st"].as_i64().unwrap_or(-1) as i16,
@@ -732,6 +745,7 @@ impl MountState {
         self.disengaged = false;
         self.wheeled = false;
         self.charged = false;
+        self.pending_charge = None;
         self.hunt_used = false;
         self.shot_used = false;
         self.exposed = false;

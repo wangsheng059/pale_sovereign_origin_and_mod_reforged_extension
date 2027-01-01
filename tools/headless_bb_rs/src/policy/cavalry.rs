@@ -1,23 +1,19 @@
 //! Scripted play of riders inside a rollout.
 //!
-//! The live game never asks the search to move a rider (`mounts_ai_autopilot.nut`). Riders of the enemy plan
-//! their turn in `enemy/riders.rs`; the others follow this short version of `mounts_ai*.nut`: charge, bite, web,
-//! eat, wheel about. Whatever is left of the turn belongs to the ordinary policy.
+//! Native and party riders share charge evaluation. Other party actions
+//! (bite, web, devour, wheel and weapon exchange) use the rollout policy.
 
 use crate::combat::{
-    best_charge, calc_hitchance, can_charge, can_web, charge_value, execute_attack, execute_charge, execute_devour,
-    execute_strike, execute_web, execute_wheel, expected_damage_against, expected_hit_against, move_actor, mount_strike, wheel_tiles,
-    AttackProfile, ChargePlan,
+    best_charge, calc_hitchance, can_charge, can_web, execute_attack, execute_devour,
+    execute_strike, execute_web, execute_wheel, expected_damage_against, expected_hit_against, mount_strike, wheel_tiles,
+    AttackProfile,
 };
-use crate::hex::{compute_reachable, zoc_count_at};
+use crate::hex::zoc_count_at;
 use crate::state::*;
 
-/// A charge worth less than this is not worth its cooldown.
-const MIN_CHARGE_VALUE: f32 = 16.0;
 const MAX_TARGETS: usize = 5;
 /// Changing the weapon in hand without quick hands.
 const ITEM_SWAP_AP: i16 = 4;
-const MAX_LAUNCH_TILES: usize = 14;
 
 /// One step of a rider, or of a walker who can slay a mount, with the codes of `step_actor_regime`;
 /// `None` leaves the step to the ordinary policy.
@@ -43,14 +39,8 @@ fn ride(b: &mut FlatBattleState, uid: usize) -> bool {
     if a.mount.free_bite && strike(b, uid) {
         return true;
     }
-    if can_charge(b, uid, false) || can_charge(b, uid, true) {
-        if let Some((plan, value)) = pick_charge(b, uid) {
-            if value >= MIN_CHARGE_VALUE {
-                return execute_charge(b, uid, &plan);
-            }
-        } else if ride_to_launch(b, uid) {
-            return true;
-        }
+    if super::enemy::riders::party_charge(b, uid) {
+        return true;
     }
     let a = &b.actors[uid];
     let weapon_ap = AttackProfile::primary_of(a).ap_cost;
@@ -357,44 +347,6 @@ fn enemies(b: &FlatBattleState, uid: usize) -> Vec<usize> {
         .collect();
     out.sort_by_key(|&o| b.map.tile_dist(tile, b.actors[o].tile));
     out
-}
-
-fn pick_charge(b: &FlatBattleState, uid: usize) -> Option<(ChargePlan, f32)> {
-    let reach = i32::from(b.actors[uid].mount.charge.range) + 1;
-    enemies(b, uid).into_iter()
-        .take_while(|&o| b.map.tile_dist(b.actors[uid].tile, b.actors[o].tile) <= reach)
-        .take(MAX_TARGETS)
-        .flat_map(|o| [false, true].into_iter().filter(|&s| can_charge(b, uid, s)).filter_map(move |s| best_charge(b, uid, o, s)))
-        .map(|plan| (plan, charge_value(b, uid, &plan)))
-        .max_by(|x, y| x.1.total_cmp(&y.1))
-}
-
-/// Rides to a tile from which a good charge still fits into this turn.
-fn ride_to_launch(b: &mut FlatBattleState, uid: usize) -> bool {
-    let Some(&foe) = enemies(b, uid).first() else { return false };
-    let grid = compute_reachable(b, uid, b.actors[uid].ap - 5);
-    let foe_tile = b.actors[foe].tile;
-    let reach = i32::from(b.actors[uid].mount.charge.range) + 1;
-    let mut tiles: Vec<i16> = grid.reachable[..grid.n_reach].iter().copied()
-        .filter(|&t| (2..=reach).contains(&b.map.tile_dist(t, foe_tile))).collect();
-    tiles.sort_by_key(|&t| grid.best_ap[t as usize]);
-    let mut best: Option<(i16, f32)> = None;
-    for &tile in tiles.iter().take(MAX_LAUNCH_TILES) {
-        let t = tile as usize;
-        let mut probe = b.fast_clone(1);
-        if !move_actor(&mut probe, uid, tile, grid.best_ap[t], grid.best_fat[t], grid.best_steps[t]) {
-            continue;
-        }
-        if let Some((_, value)) = pick_charge(&probe, uid) {
-            let value = value - f32::from(grid.best_ap[t]);
-            if value >= MIN_CHARGE_VALUE && best.is_none_or(|(_, v)| value > v) {
-                best = Some((tile, value));
-            }
-        }
-    }
-    let Some((tile, _)) = best else { return false };
-    let t = tile as usize;
-    move_actor(b, uid, tile, grid.best_ap[t], grid.best_fat[t], grid.best_steps[t])
 }
 
 fn strike(b: &mut FlatBattleState, uid: usize) -> bool {

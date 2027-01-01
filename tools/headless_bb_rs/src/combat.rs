@@ -42,7 +42,7 @@ pub use charge::{
     execute_wheel, mount_strike, wheel_tiles, ChargeMode, ChargePlan,
 };
 pub(crate) use charge::{
-    can_charge_from, charge_strike, corpse_to_devour, each_charge, lane_open, smashed_shield, spectral_damage, Launch,
+    can_charge_from, charge_price_at, charge_strike, corpse_to_devour, each_charge, lane_open, smashed_shield, spectral_damage, Launch,
 };
 pub use mount::held_in_saddle;
 pub(crate) use mount::{anti_cavalry, hostiles_around, hostiles_around_layer, is_startled_at};

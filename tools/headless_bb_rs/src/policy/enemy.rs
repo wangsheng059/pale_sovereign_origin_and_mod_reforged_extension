@@ -6,6 +6,7 @@
 mod archers;
 mod beasts;
 mod charges;
+pub(crate) use charges::resume as resume_charge;
 mod company;
 mod crusaders;
 mod cult;
@@ -41,6 +42,9 @@ pub(crate) use footmen::{cavalry_weight, strike_by_worth, wall_is_pointless};
 pub fn step_by_script(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     if b.actors[uid].is_captive() {
         return Some(u8::from(super::execute_break_free_rs(b, uid)));
+    }
+    if b.actors[uid].mount.pending_charge.is_some() && resume_charge(b, uid) {
+        return Some(1);
     }
     if b.actors[uid].front.has_actions && b.has_own_ai(uid) && !b.is_mirror {
         if let Some(code) = super::frontier_skills::step(b,uid) {return Some(code);}

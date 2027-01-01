@@ -258,16 +258,20 @@ pub fn charge_range(a: &FlatActor) -> u8 {
 
 /// Returns (rider AP, rider fatigue, mount fatigue), or None without an attack.
 pub fn charge_price(b: &FlatBattleState, uid: usize, spectral: bool) -> Option<(i16, i16, i16)> {
+    charge_price_at(b, uid, spectral, b.actors[uid].tile)
+}
+
+pub(crate) fn charge_price_at(b: &FlatBattleState, uid: usize, spectral: bool, tile: i16) -> Option<(i16, i16, i16)> {
     let a = &b.actors[uid];
     if !a.is_flyer() && a.mount.charge.ram_len == 0 {
         return None;
     }
-    let (ap, fatigue, _, mount_fat) = charge_cost(b, uid, &charge_attack(b, uid)?, spectral);
+    let (ap, fatigue, _, mount_fat) = charge_cost(b, uid, &charge_attack(b, uid)?, spectral, tile);
     Some((ap, fatigue, mount_fat))
 }
 
 /// `(rider AP, rider fatigue, weapon part of it, mount fatigue)`.
-fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral: bool) -> (i16, i16, i16, i16) {
+fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral: bool, origin: i16) -> (i16, i16, i16, i16) {
     let a = &b.actors[uid];
     let air = a.is_airborne();
     if a.is_solo_flyer() {
@@ -292,7 +296,7 @@ fn charge_cost(b: &FlatBattleState, uid: usize, attack: &AttackProfile, spectral
     let ap = if air { (ground_ap + 1).clamp(6, 8) } else { ground_ap };
     let weapon = if attack.fat_is_final { attack.fat_cost } else { a.active_skill_fat_cost(attack.fat_cost) };
     let mount = if spectral { FAT_SPECTRAL_CHARGE }
-        else if a.mount.mammoth_trait(MountState::SNOW_HARNESS) && b.field.snow(a.tile) {
+        else if a.mount.mammoth_trait(MountState::SNOW_HARNESS) && b.field.snow(origin) {
             rules.mount_fat*4/5
         } else { rules.mount_fat };
     let own = if a.uses_fatigue() || a.is_uc_deathless() { (10.0 * a.fatigue_effect_mult()).round() as i16 } else { 0 };
@@ -322,7 +326,7 @@ pub(crate) fn can_charge_from(b: &FlatBattleState, uid: usize, start: &Launch, s
             return false;
         }
         let Some(attack) = charge_attack(b, uid) else { return false };
-        let (ap, fat, _, _) = charge_cost(b, uid, &attack, false);
+        let (ap, fat, _, _) = charge_cost(b, uid, &attack, false, start.tile);
         return a.ap - start.ap >= ap
             && a.can_afford_skill_fat(fat + start.fat)
             && zoc_count_at_layer(b, start.tile, a.side, air) == 0;
@@ -340,7 +344,7 @@ pub(crate) fn can_charge_from(b: &FlatBattleState, uid: usize, start: &Launch, s
         return false;
     }
     let Some(attack) = charge_attack(b, uid) else { return false };
-    let (ap, fat, _, mount_fat) = charge_cost(b, uid, &attack, spectral);
+    let (ap, fat, _, mount_fat) = charge_cost(b, uid, &attack, spectral, start.tile);
     a.ap - start.ap >= ap
         && a.can_afford_skill_fat(fat)
         && m.fat_left() - start.fat >= mount_fat
@@ -561,7 +565,7 @@ pub(crate) fn each_charge(
         return;
     }
     let Some(attack) = charge_attack(b, uid) else { return };
-    let (_, fatigue, _, _) = charge_cost(b, uid, &attack, spectral);
+    let (_, fatigue, _, _) = charge_cost(b, uid, &attack, spectral, start.tile);
     let ignores_zones = spectral || mode == ChargeMode::Dive || rules.flags & CHARGE_IGNORE_ZOC != 0;
     let walkers = pincer_walkers(b, uid, target);
     let mut input = RamInput {
@@ -940,7 +944,7 @@ impl Charge {
 /// Carries out a planned charge. `false` when it could not be paid for.
 pub fn execute_charge(b: &mut FlatBattleState, uid: usize, plan: &ChargePlan) -> bool {
     let Some(attack) = charge_attack(b, uid) else { return false };
-    let (ap, fatigue, weapon_fatigue, mount_fat) = charge_cost(b, uid, &attack, plan.spectral);
+    let (ap, fatigue, weapon_fatigue, mount_fat) = charge_cost(b, uid, &attack, plan.spectral, b.actors[uid].tile);
     let mut approach = b.actors[uid].soul;
     approach.step(plan.len as u8, b.round);
     let fatigue = approach.attack_fatigue(fatigue);

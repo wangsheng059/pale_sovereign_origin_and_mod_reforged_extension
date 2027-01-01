@@ -20,7 +20,12 @@ pub(super) fn spell_damage(b: &FlatBattleState, uid: usize, t: usize, crack: boo
 
 #[inline]
 pub(crate) fn harmful_ground(b: &FlatBattleState, a: &FlatActor, tile: i16) -> bool {
-    if tile < 0 || tile as usize >= b.map.n_tiles || a.is_airborne() {
+    !a.is_airborne() && harmful_on_landing(b, a, tile)
+}
+
+#[inline]
+pub(crate) fn harmful_on_landing(b: &FlatBattleState, a: &FlatActor, tile: i16) -> bool {
+    if tile < 0 || tile as usize >= b.map.n_tiles {
         return false;
     }
     if b.fire_tile_turns[tile as usize] > 0 && a.susceptible_to_tile_fire() {

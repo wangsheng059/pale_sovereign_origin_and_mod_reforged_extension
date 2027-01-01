@@ -8,7 +8,7 @@ use super::strike::{
 };
 use super::survey::{can_follow, is_bad_tile, is_bracing, Survey};
 use crate::combat::{
-    can_charge_from, charge_price, charge_strike, each_charge, hostiles_around_layer, is_startled_at, smashed_shield, spectral_damage, AttackProfile,
+    can_charge_from, charge_price, charge_price_at, charge_range, charge_strike, each_charge, hostiles_around_layer, is_startled_at, smashed_shield, spectral_damage, AttackProfile,
     ChargeMode, ChargePlan, Launch,
 };
 use crate::hex::{compute_reachable, zoc_count_at_layer, ReachGrid};
@@ -32,6 +32,8 @@ const FOLLOW_UP: f32 = 0.012;
 pub(super) struct Run {
     pub start: Launch,
     pub steps: i8,
+    /// Gross grid quote, before after_move credits eligible steps.
+    pub walk_ap: i16,
     pub plan: ChargePlan,
     pub net: f32,
 }
@@ -280,7 +282,7 @@ fn army_bonus(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan
 /// Dangers every landing shares: no help, a wounded rider, the price in stamina.
 fn landing_risk(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, start: &Launch) -> f32 {
     let a = &b.actors[uid];
-    let Some((_, fatigue, mount_fat)) = charge_price(b, uid, plan.spectral) else { return 99.0 };
+    let Some((_, fatigue, mount_fat)) = charge_price_at(b, uid, plan.spectral, start.tile) else { return 99.0 };
     LONE_RISK * field.unsupported(b, plan.landing()) + LINE_GAP * field.line_gap(b, plan.landing())
         + (fatigue_price(a, fatigue) + mount_fatigue_price(a, mount_fat + start.fat)) * DAMAGE_VALUE
         + (0.45 - a.hp_pct()).max(0.0) * 1.8
@@ -289,7 +291,7 @@ fn landing_risk(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePl
 /// `AI.getChargeFollowUp`: what the points left at the landing tile still buy.
 fn follow_up(b: &FlatBattleState, uid: usize, plan: &ChargePlan, start: &Launch, lethal: f32) -> f32 {
     let a = &b.actors[uid];
-    let Some((ap, fatigue, mount_fat)) = charge_price(b, uid, plan.spectral) else { return 0.0 };
+    let Some((ap, fatigue, mount_fat)) = charge_price_at(b, uid, plan.spectral, start.tile) else { return 0.0 };
     let left = a.ap - start.ap - ap;
     let landing = plan.landing();
     let around = |p: &AttackProfile| {
@@ -314,7 +316,7 @@ fn follow_up(b: &FlatBattleState, uid: usize, plan: &ChargePlan, start: &Launch,
 /// The smite a crusader can still land behind his charge: on top of a second swing, or in place of it.
 fn smite_value(b: &FlatBattleState, uid: usize, start: &Launch, weapon: &Hurt) -> f32 {
     let a = &b.actors[uid];
-    let Some((ap, fatigue, _)) = charge_price(b, uid, false) else { return 0.0 };
+    let Some((ap, fatigue, _)) = charge_price_at(b, uid, false, start.tile) else { return 0.0 };
     let left = a.ap - start.ap - ap;
     let holy = smite_after_charge(a, left, fatigue);
     if holy <= 0.0 {
@@ -407,58 +409,118 @@ fn spectral_net(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePl
     value - risk
 }
 
+fn unsafe_landing(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> bool {
+    let a = &b.actors[uid];
+    let t = plan.landing();
+    plan.mode != ChargeMode::Air
+        && (crate::policy::frontier_skills::exposure::harmful_on_landing(b, a, t)
+            || !a.front.has(crate::state::frontier::BOG) && b.field.muddy(t, b.round))
+}
+
+/// Resolve a real second decision. A target change, an interrupted move,
+/// another skill or an occupied landing cancels the order without spending AP.
+pub(crate) fn resume(b: &mut FlatBattleState, uid: usize) -> bool {
+    let Some(order) = b.actors[uid].mount.pending_charge.take() else { return false };
+    let a = &b.actors[uid];
+    let target = usize::from(order.target);
+    if b.skill_exec_seq != order.sequence || a.tile != order.origin || !a.alive_on_map()
+        || !a.mount.riding || a.is_turn_done != 0 || a.is_captive() || a.is_sleeping()
+        || a.is_rider_stunned_aloft() || a.morale == MORALE_FLEEING || target >= b.n_actors
+        || b.actors[target].tile != order.target_tile || !RiderAction::Charge.ready(a) {
+        return false;
+    }
+    let here = Launch { tile: a.tile, ap: 0, fat: 0 };
+    if !can_charge_from(b, uid, &here, false) {
+        return false;
+    }
+    let mut selected: Option<ChargePlan> = None;
+    each_charge(b, uid, &here, target, false, |p| {
+        if p.landing() == order.landing && !unsafe_landing(b, uid, &p)
+            && selected.is_none_or(|prev| p.score > prev.score) {
+            selected = Some(p);
+        }
+    });
+    selected.is_some_and(|p| crate::combat::execute_charge(b, uid, &p))
+}
+
 /// `AI.findBestChargeOption` and the spectral one. `standing`: worth of the best attack without a charge.
-pub(super) fn choose(b: &FlatBattleState, uid: usize, field: &Survey, standing: f32) -> Choice {
+pub(super) fn choose(
+    b: &FlatBattleState, uid: usize, field: &Survey, standing: f32, grid: Option<&ReachGrid>,
+) -> Choice {
     let mut out = Choice::default();
     let a = &b.actors[uid];
-    if a.mount.charge.ram_len == 0 || a.mount.cooldown > 0 || a.mount.charged || a.mount.wheeled {
+    if (!a.is_flyer() && a.mount.charge.ram_len == 0) || a.mount.cooldown > 0
+        || a.mount.charged || a.mount.wheeled || a.mount.disengaged || a.is_rooted() || a.is_stunned() {
         return out;
     }
     let bar = MIN_NET.max(standing * 0.98);
     let here = Launch { tile: a.tile, ap: 0, fat: 0 };
-    if can_charge_from(b, uid, &here, true) {
+    if RiderAction::Spectral.ready(a) && can_charge_from(b, uid, &here, true) {
         for foe in &field.foes {
             each_charge(b, uid, &here, foe.uid, true, |plan| {
-                if is_bad_tile(b, uid, plan.landing()) {
+                if unsafe_landing(b, uid, &plan) {
                     return;
                 }
                 let net = spectral_net(b, uid, field, &plan);
                 if net > bar && out.best.is_none_or(|o| net > o.net) {
-                    out.best = Some(Run { start: here, steps: 0, plan, net });
+                    out.best = Some(Run { start: here, steps: 0, walk_ap: 0, plan, net });
                 }
             });
         }
     }
-    if can_charge_from(b, uid, &here, false) {
-        search(b, uid, field, &here, 0, bar, &mut out);
+    if RiderAction::Charge.ready(a) && can_charge_from(b, uid, &here, false) {
+        search(b, uid, field, &here, (0, 0), bar, &mut out);
     }
     let engaged = zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0;
-    let Some((ap, _, mount_fat)) = charge_price(b, uid, false).filter(|_| !engaged && !a.is_rooted()) else { return out };
-    // Light horse gets the first two steps back.
-    let refund = if a.mount.light { 2 - i16::from(a.mount.refunded.min(2)) } else { 0 };
-    let budget = a.ap - ap + refund;
-    if budget < 2 {
+    let Some((ap, fat, mount_fat)) = charge_price(b, uid, false).filter(|_| !engaged) else { return out };
+    // The flight grid already quotes the discounted price. A ground mount
+    // must front gross AP and receives the refund at movement finish.
+    let refund = if a.mount.light && !a.is_airborne() { 2 - i16::from(a.mount.refunded.min(2)) } else { 0 };
+    let budget = (a.ap - ap + refund).min(a.ap);
+    let range = i32::from(charge_range(a));
+    if a.ap <= ap || budget < 1 || !a.can_afford_skill_fat(fat) || range < 2
+        || !field.foes.iter().any(|f| b.map.tile_dist(a.tile, f.tile) <= range + 1 + i32::from(a.ap - ap)) {
         return out;
     }
-    let grid = compute_reachable(b, uid, budget.min(a.ap));
-    for tile in launch_tiles(b, uid, field, &grid, a.mount.fat_left() - mount_fat) {
+    let own_grid;
+    let grid = match grid {
+        Some(g) => g,
+        None => {
+            own_grid = compute_reachable(b, uid, budget);
+            &own_grid
+        }
+    };
+    let spare = if a.mount.mammoth_trait(MountState::SNOW_HARNESS) {
+        // A different origin may carry the snow discount. The exact price
+        // is checked before ranking, even on a path crossing a snow line.
+        a.mount.fat_left()
+    } else {
+        a.mount.fat_left() - mount_fat
+    };
+    for tile in launch_tiles(b, uid, field, grid, spare, a.ap - ap) {
         let t = tile as usize;
         let start = Launch { tile, ap: a.net_move_ap(grid.best_ap[t], grid.best_steps[t]), fat: grid.best_fat[t] };
         if can_charge_from(b, uid, &start, false) {
-            search(b, uid, field, &start, grid.best_steps[t], bar, &mut out);
+            search(b, uid, field, &start, (grid.best_steps[t], grid.best_ap[t]), bar, &mut out);
         }
     }
     out
 }
 
 /// Tiles worth starting from, the longest runs at the best targets first.
-fn launch_tiles(b: &FlatBattleState, uid: usize, field: &Survey, grid: &ReachGrid, spare_fat: i16) -> Vec<i16> {
+fn launch_tiles(b: &FlatBattleState, uid: usize, field: &Survey, grid: &ReachGrid, spare_fat: i16, spare_ap: i16) -> Vec<i16> {
     let a = &b.actors[uid];
-    let range = i32::from(a.mount.charge.range);
+    let range = i32::from(charge_range(a));
     let mut tiles: Vec<(f32, i16)> = grid.reachable[..grid.n_reach].iter().filter_map(|&tile| {
-        if grid.best_fat[tile as usize] > spare_fat || zoc_count_at_layer(b, tile, a.side, a.is_airborne()) > 0 || is_bad_tile(b, uid, tile)
+        let t = tile as usize;
+        if grid.best_ap[t] > a.ap || a.net_move_ap(grid.best_ap[t], grid.best_steps[t]) > spare_ap
+            || grid.best_fat[t] > spare_fat || zoc_count_at_layer(b, tile, a.side, a.is_airborne()) > 0 || is_bad_tile(b, uid, tile)
             || is_startled_at(b, uid, tile)
         {
+            return None;
+        }
+        if a.mount.mammoth_trait(MountState::SNOW_HARNESS)
+            && charge_price_at(b, uid, false, tile).is_none_or(|(_, _, mf)| mf + grid.best_fat[t] > spare_fat) {
             return None;
         }
         let best = field.foes.iter().filter_map(|f| {
@@ -472,7 +534,7 @@ fn launch_tiles(b: &FlatBattleState, uid: usize, field: &Survey, grid: &ReachGri
     tiles.into_iter().map(|(_, tile)| tile).collect()
 }
 
-fn search(b: &FlatBattleState, uid: usize, field: &Survey, start: &Launch, steps: i8, bar: f32, out: &mut Choice) {
+fn search(b: &FlatBattleState, uid: usize, field: &Survey, start: &Launch, (steps, walk_ap): (i8, i16), bar: f32, out: &mut Choice) {
     let origin = b.actors[uid].tile;
     for foe in &field.foes {
         // Only the strongest run to each landing tile is weighed.
@@ -486,11 +548,11 @@ fn search(b: &FlatBattleState, uid: usize, field: &Survey, start: &Launch, steps
         });
         let detour = if b.map.tile_dist(start.tile, foe.tile) > b.map.tile_dist(origin, foe.tile) { 0.16 } else { 0.0 };
         for plan in runs {
-            if is_bad_tile(b, uid, plan.landing()) {
+            if unsafe_landing(b, uid, &plan) {
                 continue;
             }
             let net = net_of(b, uid, field, &plan, start) - detour;
-            let found = Run { start: *start, steps, plan, net };
+            let found = Run { start: *start, steps, walk_ap, plan, net };
             if net > bar {
                 if out.best.is_none_or(|o| net > o.net) {
                     out.best = Some(found);
