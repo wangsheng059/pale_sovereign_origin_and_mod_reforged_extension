@@ -53,6 +53,8 @@ Necromancers and the Mentor spend 2 more fatigue on each of the eleven necromanc
 
 Start `bb-launcher-gog.exe` from the game root and select the automatic combat control in battle. All decisions run locally and work offline. `client_release.json` lists the files intended for distribution.
 
+In this source revision, Plan A checks who can still act before deciding to wait. A fighter can let an ally strip armor or surround a target, then attack late in the round. The AI considers the initiative penalty next round, incoming attacks and temporary bonuses that waiting would consume. A fighter with Second Wind can also wait at the end of the queue if the recovered action points make a melee attack possible.
+
 Plan A considers head and body armor, resistances and mount protection when judging kills. It reserves action points and fatigue for nets and follow-up spells. The Mentor can summon a blocker against a rider or a rushing giant. Shield bearers can intercept charges aimed at the back line. Archers weigh two quick shots against one aimed shot based on ammunition, accuracy and friendly fire risk. Polearm users check their actual reach after an interrupted move and limit retries. Corpse Explosion only counts enemies on the ground. Automatic binding is off by default and only selects eligible hostile undead. Recalling a friendly minion remains a manual decision.
 
 ### Earlier versions
