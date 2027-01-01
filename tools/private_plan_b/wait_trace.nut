@@ -51,6 +51,13 @@
             if (bench.Active && "Order" in bench && ::Time.getRound()==1 && this.getID() in bench.Units)
                 bench.Order.Started[this.getID()] <- true;
             local ret = __original();
+            if (bench.Active && ::Time.getRound() == 1 && this.getID() in bench.Units) {
+                if (this.getFlags().has("WaitBenchDone")) this.setActionPoints(0);
+                if (this.getFlags().has("WaitBenchLast")) {
+                    this.setActionPoints(1);
+                    this.setFatigue(19);
+                }
+            }
             waitLog(this, "start");
             return ret;
         };
@@ -107,6 +114,16 @@
                 local last = effect != null && "PaleLastRound" in effect.m;
                 waitLog(_entity, "tier", "" + started + "/" + last + "/" + _entity.getTurnOrderInitiative()
                     + "/" + (S.Battle != null));
+                // Measure only the order accessor with the battle flag set.
+                // Restore the exact arena context before any further action.
+                if (last && S.Battle == null) {
+                    local value = null;
+                    S.Battle = { CompanyContact = false };
+                    try { value = _entity.getTurnOrderInitiative(); }
+                    catch (e) { S.Battle = null; throw e; }
+                    S.Battle = null;
+                    waitLog(_entity, "tierContext", "" + value);
+                }
             }
             return ret;
         };
