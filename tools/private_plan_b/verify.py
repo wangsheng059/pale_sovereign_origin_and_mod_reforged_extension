@@ -21,6 +21,7 @@ PERK_CASES = ("no_fangs","fangs")
 SERIES = {"tempo":DUELS, "coop":COOP, "perks":PERK_CASES,
           "windows":("reach_done","reach_live","wind_last","plain_last"),
           "wind":("wind_last","plain_last"),
+          "wind_mail":("wind_last","plain_last"),
           "order":("order_wait80","order_wait90","order_rip80","order_rip70")}
 
 
@@ -64,8 +65,16 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
             if party in (*DUELS,*COOP,*PERK_CASES,*SERIES):
                 i = src.index("            local us=[], them=[];")
                 j = src.index('            foreach (u in us)',i)
-                fixture_file = "wait_windows.nut" if party in ("windows","wind") else "wait_duel.nut"
+                fixture_file = "wait_windows.nut" if party in ("windows","wind","wind_mail") else "wait_duel.nut"
                 body = Path(__file__).with_name(fixture_file).read_text("utf8")
+                if party == "wind_mail":
+                    # Keep the fully armored series intact. Change only the
+                    # opponent's protection and HP in the additional matchup.
+                    from client import once
+                    body = once(body, '"scripts/items/armor/coat_of_scales","scripts/items/helmets/full_helm"',
+                                '"scripts/items/armor/mail_shirt","scripts/items/helmets/nasal_helmet"')
+                    body = once(body, "foe.getBaseProperties().Hitpoints = 155;",
+                                "foe.getBaseProperties().Hitpoints = 90;")
                 fixture = body.replace('"DUEL_CASE"', 'job.Form.ID') if party in SERIES else body.replace("DUEL_CASE",party)
                 src = src[:i] + fixture + "\n" + src[j:]
             if party == "arsenal":
