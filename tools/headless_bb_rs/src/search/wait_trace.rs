@@ -71,6 +71,21 @@ fn finish(b: &mut FlatBattleState, uid: usize, rg: u8, first: u8) {
     }
 }
 
+// Explain why an identical command failed the full-state equality test.
+// This is descriptive only. Unknown differences still forbid sharing.
+fn differences(a: &FlatBattleState, b: &FlatBattleState) -> Vec<&'static str> {
+    let mut out = vec![];
+    macro_rules! compare {
+        ($($field:ident),+) => { $(if a.$field != b.$field { out.push(stringify!($field)); })+ };
+    }
+    compare!(rng, actors, turn_queue, tq_head, tq_tail, round, active_uid, focus_targets,
+        squad_focus_uid, squad_line_anchor, company_contact, cavalry_round, skill_exec_seq,
+        turn_prev_tiles, n_turn_prev_tiles, occ_actor, map, field, graves, queued_shots,
+        n_actors, p_dmg, e_dmg, p_kills, e_kills, oath, onslaught_used, blitzkrieg_used);
+    if out.is_empty() { out.push("other"); }
+    out
+}
+
 // Only enabled by the local trace replay. Never feed these scores into
 // calibration, selection or the live server response of a release build.
 fn holdout(root: &FlatBattleState, uid: usize, cands: &[CandidateAction], rg: u8,
@@ -109,6 +124,7 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
     let mut same_first = vec![0; cands.len()];
     let mut first_wait = vec![0; cands.len()];
     let mut shared_checks = [0u32; 3];
+    let mut first_delta = vec![Vec::new(); cands.len()];
     let mut order = Vec::new();
     for i in 1..=16u64 {
         let s = seed ^ i.wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -128,6 +144,11 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
             if k == 0 { immediate = Some((first,b.clone())); }
             else if same_id && immediate.as_ref().is_some_and(|(ret,r)| *ret == first && *r == b) {
                 same_first[k] += 1;
+            } else if same_id && first_delta[k].is_empty() {
+                if let Some((ret,state)) = &immediate {
+                    first_delta[k] = differences(state, &b);
+                    if *ret != first { first_delta[k].push("step"); }
+                }
             }
             finish(&mut b, uid, rg, first);
             if first == 2 { first_wait[k] += 1; }
@@ -159,5 +180,5 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
     for &u in &root.turn_queue[root.tq_head..root.tq_tail] { order.push(u); }
     json!({"holdout":holdout(root,uid,cands,rg,seed,enemy_mode),
            "calibrated": CALIBRATED.with(|v| v.take()),"queue":order,"completed":counts,"windows":windows,
-           "same_first":same_first,"same":same,"first_wait":first_wait,"shared_checks":shared_checks})
+           "same_first":same_first,"first_delta":first_delta,"same":same,"first_wait":first_wait,"shared_checks":shared_checks})
 }

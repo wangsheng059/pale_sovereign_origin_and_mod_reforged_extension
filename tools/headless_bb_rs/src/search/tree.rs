@@ -206,6 +206,7 @@ pub fn is_enemy_min_hvt_in_state(b: &FlatBattleState, uid: usize) -> bool {
 pub(super) struct PuctNode {
     pub(super) actor_uid: usize,
     activation: Option<(u16, u8)>,
+    previous_outcome: Option<usize>,
     pub(super) is_min_node: bool,
     pub(super) cands: Vec<CandidateAction>,
     pub(super) priors: Vec<f32>,
@@ -217,14 +218,56 @@ pub(super) struct PuctNode {
 }
 
 impl PuctNode {
+    #[inline]
+    fn slot(board: &FlatBattleState, uid: usize) -> (u16, u8) {
+        (board.round, board.actors[uid].wait_spent)
+    }
+
     fn at(mut self, board: &FlatBattleState) -> Self {
-        self.activation = Some((board.round, board.actors[self.actor_uid].wait_spent));
+        self.activation = Some(Self::slot(board, self.actor_uid));
         self
     }
 
-    fn matches_activation(&self, board: &FlatBattleState, uid: usize, enemy: bool) -> bool {
-        self.actor_uid == uid && self.is_min_node == enemy &&
-            self.activation.is_none_or(|slot| slot == (board.round, board.actors[uid].wait_spent))
+    // Damage, death or a wait can change the next decision following an edge.
+    // Preserve every distinct activation without an allocation on ordinary edges.
+    #[inline]
+    fn child_for(&self, arena: &[Self], arm: usize, b: &FlatBattleState, uid: usize, enemy: bool) -> Option<usize> {
+        let mut next = self.children[arm];
+        while let Some(index) = next {
+            let child = &arena[index];
+            if child.actor_uid == uid && child.is_min_node == enemy
+                && child.activation == Some(Self::slot(b, uid)) {
+                return Some(index);
+            }
+            next = child.previous_outcome;
+        }
+        None
+    }
+
+    fn attach(arena: &mut Vec<Self>, parent: usize, arm: usize, mut node: Self) {
+        node.previous_outcome = arena[parent].children[arm];
+        arena[parent].children[arm] = Some(arena.len());
+        arena.push(node);
+    }
+
+    // Both tree stages use identical enemy pruning. Keep the baseline plus
+    // the two highest ranked counter-actions, retaining the original order on ties.
+    fn expanded(uid: usize, raw: &[CandidateAction], priors: Option<&[f32]>, enemy: bool, b: &FlatBattleState) -> Self {
+        if !enemy || raw.len() <= 3 {
+            return Self::new_with_side(uid, raw.to_vec(), priors, enemy).at(b);
+        }
+        let mut ranked: Vec<_> = (1..raw.len()).map(|ci| {
+            let score = priors.and_then(|p| p.get(ci).copied()).unwrap_or(raw[ci].prio_q as f32 * 0.01);
+            (score, ci)
+        }).collect();
+        ranked.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
+        let mut options = vec![raw[0]];
+        let mut probs = vec![priors.and_then(|p| p.first().copied()).unwrap_or(0.40)];
+        for &(_, ci) in ranked.iter().take(2) {
+            options.push(raw[ci]);
+            probs.push(priors.and_then(|p| p.get(ci).copied()).unwrap_or(0.30));
+        }
+        Self::new_with_side(uid, options, Some(&probs), true).at(b)
     }
 
     pub(super) fn new(actor_uid: usize, cands: Vec<CandidateAction>, priors_opt: Option<&[f32]>) -> Self {
@@ -264,6 +307,7 @@ impl PuctNode {
         Self {
             actor_uid,
             activation: None,
+            previous_outcome: None,
             is_min_node,
             cands,
             priors,
@@ -1020,11 +1064,9 @@ pub(super) fn descend_puct_to_frontier(
             break;
         }
         let (next_uid, is_min) = next_dec.unwrap();
-        if let Some(child_idx) = arena[cur_node].children[act_idx] {
-            if arena[child_idx].matches_activation(&b, next_uid, is_min) {
-                cur_node = child_idx;
-                continue;
-            }
+        if let Some(child_idx) = arena[cur_node].child_for(arena, act_idx, &b, next_uid, is_min) {
+            cur_node = child_idx;
+            continue;
         }
         // Gen 81 visit-gated expansion (zero ecosystem hardcoding): align deep Max expansion with Stage 2 `select_exploit`
         // (`visits >= 8`) while keeping Enemy HVT Min-node discovery responsive (`visits >= 2`).
@@ -1685,7 +1727,8 @@ fn run_wave_batched_puct_gen79(
         for (wi, d) in descended.iter().enumerate() {
             if !d.is_terminal {
                 if let Some((pn, pa, nu, is_min, _)) = d.pending_expand {
-                    if !uniq_edges.iter().any(|&(epn, epa, enu, emin, _)| epn == pn && epa == pa && enu == nu && emin == is_min) {
+                    if !uniq_edges.iter().any(|&(epn, epa, enu, emin, prior)| epn == pn && epa == pa && enu == nu && emin == is_min
+                        && PuctNode::slot(&descended[prior].state, nu) == PuctNode::slot(&d.state, nu)) {
                         uniq_edges.push((pn, pa, nu, is_min, wi));
                     }
                 }
@@ -1739,80 +1782,15 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
-        // Install unique new Max (`K <= 5`) and Enemy HVT Min (`base + Top-2 NN counter-actions`) `PuctNode`s into shared `arena`
-        let mut edge_child_idx: Vec<usize> = Vec::with_capacity(uniq_edges.len());
+        // Each distinct activation in this wave has its own menu and visit counts.
         for (ei, &(pn, pa, nu, is_min, wi)) in uniq_edges.iter().enumerate() {
-            let child_idx = if let Some(ex) = arena[pn].children[pa] {
-                if arena[ex].matches_activation(&descended[wi].state, nu, is_min) {
-                    ex
-                } else if arena.len() < 448 {
-                    let idx = arena.len();
-                    let raw_cc = descended[wi].pending_expand.as_ref().unwrap().4.clone();
-                    let (cc_use, pr_use) = if is_min && raw_cc.len() > 3 {
-                        // Select enemy baseline `arm 0` + Top-2 deadliest counter-actions ranked by perspective-flipped 4090 NN!
-                        let mut scored: Vec<(f32, usize)> = (1..raw_cc.len())
-                            .map(|ci| {
-                                let p_sc = edge_priors[ei]
-                                    .as_ref()
-                                    .and_then(|pv| pv.get(ci).copied())
-                                    .unwrap_or_else(|| (raw_cc[ci].prio_q as f32) * 0.01);
-                                (p_sc, ci)
-                            })
-                            .collect();
-                        scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
-                        let mut c_out = Vec::with_capacity(3);
-                        let mut p_out = Vec::with_capacity(3);
-                        c_out.push(raw_cc[0]);
-                        p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.first().copied()).unwrap_or(0.40));
-                        for &(_, ci) in scored.iter().take(2) {
-                            c_out.push(raw_cc[ci]);
-                            p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied()).unwrap_or(0.30));
-                        }
-                        (c_out, Some(p_out))
-                    } else {
-                        (raw_cc, edge_priors[ei].clone())
-                    };
-                    arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min).at(&descended[wi].state));
-                    if is_min { min_nodes_expanded += 1; }
-                    arena[pn].children[pa] = Some(idx);
-                    idx
-                } else {
-                    ex
-                }
-            } else if arena.len() < 448 {
-                let idx = arena.len();
-                let raw_cc = descended[wi].pending_expand.as_ref().unwrap().4.clone();
-                let (cc_use, pr_use) = if is_min && raw_cc.len() > 3 {
-                    let mut scored: Vec<(f32, usize)> = (1..raw_cc.len())
-                        .map(|ci| {
-                            let p_sc = edge_priors[ei]
-                                .as_ref()
-                                .and_then(|pv| pv.get(ci).copied())
-                                .unwrap_or_else(|| (raw_cc[ci].prio_q as f32) * 0.01);
-                            (p_sc, ci)
-                        })
-                        .collect();
-                    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
-                    let mut c_out = Vec::with_capacity(3);
-                    let mut p_out = Vec::with_capacity(3);
-                    c_out.push(raw_cc[0]);
-                    p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.first().copied()).unwrap_or(0.40));
-                    for &(_, ci) in scored.iter().take(2) {
-                        c_out.push(raw_cc[ci]);
-                        p_out.push(edge_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied()).unwrap_or(0.30));
-                    }
-                    (c_out, Some(p_out))
-                } else {
-                    (raw_cc, edge_priors[ei].clone())
-                };
-                arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), is_min).at(&descended[wi].state));
-                if is_min { min_nodes_expanded += 1; }
-                arena[pn].children[pa] = Some(idx);
-                idx
-            } else {
-                0
-            };
-            edge_child_idx.push(child_idx);
+            if arena.len() >= 448 { break; }
+            let d = &descended[wi];
+            if arena[pn].child_for(&arena, pa, &d.state, nu, is_min).is_some() { continue; }
+            let raw = &d.pending_expand.as_ref().unwrap().4;
+            let child = PuctNode::expanded(nu, raw, edge_priors[ei].as_deref(), is_min, &d.state);
+            PuctNode::attach(&mut arena, pn, pa, child);
+            if is_min { min_nodes_expanded += 1; }
         }
 
         let mut jobs: Vec<LeafJob> = Vec::with_capacity(batch_w);
@@ -1824,19 +1802,16 @@ fn run_wave_batched_puct_gen79(
             let mut extra_step: Option<(usize, CandidateAction)> = None;
             if !d.is_terminal {
                 if let Some((pn, pa, nu, is_min, _)) = d.pending_expand.take() {
-                    if let Some(pos) = uniq_edges.iter().position(|&(epn, epa, enu, emin, _)| epn == pn && epa == pa && enu == nu && emin == is_min) {
-                        let cidx = edge_child_idx[pos];
-                        if cidx > 0 && cidx < arena.len() && arena[cidx].matches_activation(&d.state, nu, is_min) {
-                            let c_arm = if wi % 2 == 0 {
-                                arena[cidx].select_puct(28.0)
-                            } else {
-                                (wi / 2) % arena[cidx].cands.len()
-                            };
-                            let c_cand = arena[cidx].cands[c_arm];
-                            d.path.push((cidx, c_arm));
-                            d.depth += 1;
-                            extra_step = Some((nu, c_cand));
-                        }
+                    if let Some(cidx) = arena[pn].child_for(&arena, pa, &d.state, nu, is_min) {
+                        let c_arm = if wi % 2 == 0 {
+                            arena[cidx].select_puct(28.0)
+                        } else {
+                            (wi / 2) % arena[cidx].cands.len()
+                        };
+                        let c_cand = arena[cidx].cands[c_arm];
+                        d.path.push((cidx, c_arm));
+                        d.depth += 1;
+                        extra_step = Some((nu, c_cand));
                     }
                     if extra_step.is_none() {
                         let rg = if is_min { e_rg } else { fallback_regime };
@@ -2282,7 +2257,8 @@ fn run_wave_batched_puct_gen79(
                 for (is_alt, d) in [(false, d0), (true, da)] {
                     if !d.is_terminal {
                         if let Some((pn, pa, nu, true, _)) = d.pending_expand {
-                            if !uniq_min.iter().any(|&(epn, epa, enu, _, _)| epn == pn && epa == pa && enu == nu) {
+                            if !uniq_min.iter().any(|&(epn, epa, enu, pair, alt)| epn == pn && epa == pa && enu == nu
+                                && PuctNode::slot(&descended[2*pair + usize::from(alt)].state, nu) == PuctNode::slot(&d.state, nu)) {
                                 uniq_min.push((pn, pa, nu, pi, is_alt));
                             }
                         }
@@ -2321,35 +2297,13 @@ fn run_wave_batched_puct_gen79(
                     }
                 }
                 for (ei, &(pn, pa, nu, pi, is_alt)) in uniq_min.iter().enumerate() {
-                    if arena.len() < 448 && arena[pn].children[pa].is_none() {
-                        let d_ref = &descended[2 * pi + usize::from(is_alt)];
-                        let raw_cc = d_ref.pending_expand.as_ref().unwrap().4.clone();
-                        let (cc_use, pr_use) = if raw_cc.len() > 3 {
-                            let mut scored: Vec<(f32, usize)> = (1..raw_cc.len())
-                                .map(|ci| {
-                                    let p_sc = m_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied())
-                                        .unwrap_or_else(|| (raw_cc[ci].prio_q as f32) * 0.01);
-                                    (p_sc, ci)
-                                })
-                                .collect();
-                            scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal).then(a.1.cmp(&b.1)));
-                            let mut c_out = Vec::with_capacity(3);
-                            let mut p_out = Vec::with_capacity(3);
-                            c_out.push(raw_cc[0]);
-                            p_out.push(m_priors[ei].as_ref().and_then(|pv| pv.first().copied()).unwrap_or(0.40));
-                            for &(_, ci) in scored.iter().take(2) {
-                                c_out.push(raw_cc[ci]);
-                                p_out.push(m_priors[ei].as_ref().and_then(|pv| pv.get(ci).copied()).unwrap_or(0.30));
-                            }
-                            (c_out, Some(p_out))
-                        } else {
-                            (raw_cc, m_priors[ei].clone())
-                        };
-                        let idx = arena.len();
-                        arena.push(PuctNode::new_with_side(nu, cc_use, pr_use.as_deref(), true).at(&d_ref.state));
-                        min_nodes_expanded += 1;
-                        arena[pn].children[pa] = Some(idx);
-                    }
+                    if arena.len() >= 448 { break; }
+                    let d = &descended[2 * pi + usize::from(is_alt)];
+                    if arena[pn].child_for(&arena, pa, &d.state, nu, true).is_some() { continue; }
+                    let raw = &d.pending_expand.as_ref().unwrap().4;
+                    let child = PuctNode::expanded(nu, raw, m_priors[ei].as_deref(), true, &d.state);
+                    PuctNode::attach(&mut arena, pn, pa, child);
+                    min_nodes_expanded += 1;
                 }
             }
         }
@@ -2360,7 +2314,7 @@ fn run_wave_batched_puct_gen79(
             let mut extra_step: Option<(usize, CandidateAction)> = None;
             if !d.is_terminal {
                 if let Some((pn, pa, nu, true, _)) = d.pending_expand.take() {
-                    if let Some(cidx) = arena[pn].children[pa].filter(|&idx| arena[idx].matches_activation(&d.state, nu, true)) {
+                    if let Some(cidx) = arena[pn].child_for(&arena, pa, &d.state, nu, true) {
                         let c_arm = arena[cidx].select_min_stage2(false, true);
                         d.path.push((cidx, c_arm));
                         d.depth += 1;
@@ -3151,6 +3105,29 @@ mod contact_coverage_tests {
         set_thread_s2_var_ucb, set_thread_wide_budget,
     };
     use super::*;
+
+    #[test]
+    fn one_edge_retains_separate_wait_resume_and_next_round_nodes() {
+        let mut b = crate::procgen::generate_procedural_battle(67123, 1, 0, 1);
+        let options = [CandidateAction::new(0, -1, -1, 100), CandidateAction::new(1, -1, -1, 80)];
+        let mut arena = vec![PuctNode::new(0, options.to_vec(), None)];
+        for (round, spent, uid, enemy) in [(2,0,0,false),(2,1,0,false),(2,0,1,true),(3,0,0,false)] {
+            b.round = round;
+            b.actors[uid].wait_spent = spent;
+            let node = PuctNode::expanded(uid, &options, None, enemy, &b);
+            assert_eq!(arena[0].child_for(&arena, 1, &b, uid, enemy), None);
+            PuctNode::attach(&mut arena, 0, 1, node);
+        }
+        arena[2].visits[0] = 7;
+        for (index, round, spent, uid, enemy) in [(1,2,0,0,false),(2,2,1,0,false),(3,2,0,1,true),(4,3,0,0,false)] {
+            b.round = round;
+            b.actors[uid].wait_spent = spent;
+            assert_eq!(arena[0].child_for(&arena, 1, &b, uid, enemy), Some(index));
+            assert_eq!(arena[0].child_for(&arena, 0, &b, uid, enemy), None);
+            assert_eq!(arena[0].child_for(&arena, 1, &b, uid, !enemy), None);
+            assert_eq!(arena[index].visits[0], if index == 2 { 7 } else { 0 });
+        }
+    }
 
     #[test]
     fn unfinished_pairs_get_one_slot_before_exploitation() {
