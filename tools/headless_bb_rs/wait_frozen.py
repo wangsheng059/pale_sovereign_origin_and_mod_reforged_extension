@@ -40,11 +40,29 @@ def describe(r):
         raise ValueError("Candidate order or count mismatch")
     same = [i for i, n in enumerate(t["same"]) if n == 16]
     exact = [i for i in same if t["same_first"][i] == 16]
+    probe = r.get("base_probe")
+    for candidate in ([binding] if binding else []) + [r["rust_post_prune"][i] for i in same]:
+        keys = ("action", "kind", "skill_id", "slot", "target_id", "uid")
+        if not probe or any(probe[k] != candidate[k] for k in keys):
+            raise ValueError("Action identity differs despite matching successor")
+        if probe["dest"] != candidate["dest"] and not (
+                base == 53 and probe["target_id"] >= 0 and candidate["dest"] == r["rust_post_prune"][0]["dest"]):
+            raise ValueError("Unexpected destination mismatch")
     known = any(k not in (None, 0, 1, 57) for k in [base, shared, *codes])
     waiting = 1 in codes or base == 1 or shared == 1
     raw_pair = sorted(codes) == [0, 1]
     coverage = [0] * 5
-    for i, stages in enumerate(t["completed"]):
+    # The old trace vector ends at the last visited index. Trailing zeros
+    # still represent legal candidates, unlike a root with no search at all.
+    completed = t["completed"]
+    if len(completed) > len(codes) or sum(c[0] for arm in completed for c in arm) != r["total_sims"]:
+        raise ValueError("Inconsistent trajectory counters")
+    if r["total_sims"]:
+        for i, visits in enumerate(r["cand_visits"]):
+            scored = i < len(completed) and any(stage[0] for stage in completed[i])
+            if bool(visits) != scored:
+                raise ValueError("Visit without a matching scored trajectory")
+    for i, stages in enumerate(completed):
         if codes[i] == 1 or (codes[i] == 0 and t["first_wait"][i] == 16):
             for counts in stages:
                 coverage = [a+b for a,b in zip(coverage, counts, strict=True)]
@@ -65,6 +83,14 @@ def tally(s, row, r, q):
     s["both16"] += bool(q["both"])
     s["both16wait"] += bool(q["both"]) and q["base"] == 1
     s["sims"] += q["sum"]
+    if q["sum"]:
+        s["searchArms"] += q["na"]
+        s["zeroVisit"] += q["visits"].count(0)
+        s["partialMenus"] += 0 in q["visits"]
+        s["waitZeroVisit"] += sum(a["kind"] == 1 and n == 0 for a,n in
+                                   zip(r["rust_post_prune"], q["visits"], strict=True))
+    else:
+        s["noSearch"] += 1
     s["outerWait"] += q["wait"] and not row["eligible"]
     s["missingWait"] += row["eligible"] and not q["wait"]
     s["legal"] += row["eligible"]
