@@ -334,6 +334,22 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
     if uid >= b.n_actors || !b.actors[uid].alive_on_map() || b.actors[uid].is_rider_stunned_aloft() {
         return 0;
     }
+    // Match the original slot at the unchanged root. Activity before the
+    // snapshot must not unlock an attack that the live actor cannot use.
+    if matches!(cand.kind, ATTACK_PRIMARY_KIND | STEP_AND_ATTACK_KIND) {
+        let a = &b.actors[uid];
+        if a.flags2 & FL2_LIVE_SKILLS != 0 {
+            let slot = if cand.slot_idx >= 0 {
+                Some(cand.slot_idx as usize)
+            } else {
+                a.primary_attack_slot_idx()
+            };
+            if slot.is_none_or(|i| i >= usize::from(a.n_skill_slots).min(MAX_SKILL_SLOTS)
+                || a.is_live_slot_idx_root_unusable(i)) {
+                return 0;
+            }
+        }
+    }
     let side = b.actors[uid].side;
     match cand.kind {
         TAME_KIND => u8::from(super::taming::execute(b, uid, cand)),
@@ -617,6 +633,7 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     let can_fire = !p.is_ranged || (attacker.may_fire_primary(crate::hex::actor_zoc_count_at(b,uid,attacker.tile))
                         && has_usable_ammo(attacker) && crate::hex::can_aim(b,uid,attacker.tile,b.actors[ti].tile));
                     let geom_ok = can_fire && b.actors[ti].side != attacker.side
+                        && b.can_pinpoint(uid, attacker.tile, ti)
                         && p.primary_reaches(&b.map, attacker, attacker.tile, &b.actors[ti], d);
                     if geom_ok && execute_attack(b, uid, ti, &p) { return 1; }
                 }
@@ -696,19 +713,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         STEP_AND_ATTACK_KIND => {
             let dest = cand.dest_tile;
             let ti = cand.target_uid as usize;
-            let slot_opt = if cand.slot_idx >= 0 {
-                Some(cand.slot_idx as usize)
-            } else {
-                b.actors[uid].primary_attack_slot_idx()
-            };
-            let live_slot_ok = ((b.actors[uid].flags2 & FL2_LIVE_SKILLS) == 0 || slot_opt.is_some())
-                && slot_opt.map_or(true, |si| !b.actors[uid].is_live_slot_idx_root_unusable(si));
-            if !live_slot_ok {
-                return 0;
-            }
             let p = AttackProfile::primary_slot_of(&b.actors[uid], cand.slot_idx);
-            let pre_atk_ok = live_slot_ok
-                && ti < b.n_actors
+            let pre_atk_ok = ti < b.n_actors
                 && b.actors[ti].alive_on_map()
                 && (b.actors[uid].disarm_turns == 0 || p.is_zombie_orc_bite)
                 && (!p.is_ranged || has_usable_ammo(&b.actors[uid]));
@@ -729,6 +735,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                 let d_dest = b.map.tile_dist(dest, b.actors[ti].tile);
                 let air = b.actors[uid].is_airborne();
                 let geom_ok = b.actors[uid].side != b.actors[ti].side
+                    && b.can_pinpoint(uid, dest, ti)
+                    && (!p.is_ranged || air || b.actors[ti].is_airborne() || b.is_root_step_ranged_los_ok(uid, dest, ti))
                     && p.primary_reaches(&b.map, &b.actors[uid], dest, &b.actors[ti], d_dest)
                     && (!p.is_ranged || (zoc_count_at_layer(b, dest, b.actors[uid].side, air) == 0 && has_los_actors(b, uid, dest, ti, b.actors[ti].tile)));
                 let (post_ap_c, post_fat_c) = p.cost_after_move(&b.actors[uid], mv_steps);

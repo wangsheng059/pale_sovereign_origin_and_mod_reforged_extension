@@ -71,7 +71,7 @@ pub(super) fn haunt(b: &FlatBattleState, uid: usize, slot: usize) -> Option<u8> 
 
 fn swings_first(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    a.has_skill_slot(SSID_RF_SANGUINE_CURSE) && a.used_skill == 0 && a.tiles_moved == 0 && strikes_two(b, uid)
+    a.has_skill_slot(SSID_RF_SANGUINE_CURSE) && !a.acted_this_turn() && strikes_two(b, uid)
 }
 
 /// The curse by its score against a flight, a sweep or a blow.

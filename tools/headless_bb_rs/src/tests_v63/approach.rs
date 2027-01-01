@@ -105,3 +105,41 @@ fn flight_prices_the_two_discounted_steps_only_once() {
         assert_eq!(a.actor_move_fatigue(9), 0);
     }
 }
+
+#[test]
+fn inherited_activity_is_not_a_simulated_action_that_unlocks_a_blocked_slot() {
+    let mut a = unit(1, 0, 4, 4);
+    a["priorUse"] = json!(true);
+    a["tm"] = json!(2);
+    a["skSlots"] = json!([["actives.slash", 4, 10, 1, 1, 10, 257, 100, 85, 20, 0]]);
+    let mut b = board(vec![a, unit(2, 1, 4, 5)], vec![]);
+    assert!(b.actors[0].has_used_skill());
+    assert_eq!(b.actors[0].used_skill, 0);
+    assert_eq!(b.actors[0].live_tiles_moved_at_root, 2);
+    assert!(b.actors[0].is_live_slot_idx_root_unusable(0));
+    let order = CandidateAction::with_slot(ATTACK_PRIMARY_KIND, 0, 4 * 18 + 4, 1, 0);
+    assert_eq!(execute_candidate_rs(&mut b, 0, &order, REGIME_NO_FALLBACK), 0);
+    assert_eq!(b.actors[0].ap, 9);
+    b.actors[0].cut_short = CutShort::Resuming;
+    assert!(on_actor_turn_start(&mut b, 0));
+    assert!(b.actors[0].has_used_skill());
+    assert!(b.actors[0].is_live_slot_idx_root_unusable(0));
+    assert!(on_actor_turn_start(&mut b, 0));
+    assert!(!b.actors[0].acted_this_turn());
+}
+
+#[test]
+fn a_full_refund_does_not_turn_a_second_decision_into_a_fresh_opener() {
+    for prior in [false, true] {
+        let mut a = unit(1, 0, 4, 4);
+        if prior {
+            a["priorUse"] = json!(true);
+        }
+        let mut b = board(vec![a, unit(2, 1, 4, 6)], vec![]);
+        b.actors[0].skills |= SK_RECOVER;
+        b.actors[0].fat = 55;
+        assert_eq!(can_use_recover(&b.actors[0]), !prior);
+        wait_actor_turn(&mut b, 0);
+        assert_eq!(b.actors[0].acted_this_turn(), prior);
+    }
+}

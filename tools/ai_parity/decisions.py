@@ -130,6 +130,34 @@ def settle_charges(labels, receipts):
     return missing
 
 
+def activity_check(frames, plans):
+    """Use adjacent records only, never copy a later state into an input."""
+    out = dict(uses=0, steps=0, missingUse=[], missingSteps=[], paths=0, differentPath=[])
+    for old, new in zip(frames, frames[1:]):
+        x, y = old["observed"], new["observed"]
+        if (any(x[k] != y[k] for k in ("actor", "cls", "r", "turn"))
+                or int(x["n"]) + 1 != int(y["n"]) or int(x["after"]) <= 0
+                or x["after"] != y["before"] or x["afterFat"] != y["beforeFat"]):
+            continue
+        idx = int(x["n"])
+        a, b = (next(t for t in f["state"]["actors"] if t["id"] == int(x["actor"]))
+                for f in (old, new))
+        if x["skill"] != "move":
+            out["uses"] += 1
+            if not (b.get("priorUse") or b.get("us")):
+                out["missingUse"].append(idx)
+            continue
+        count = b.get("tm", 0) - a.get("tm", 0)
+        out["steps"] += 1
+        if count <= 0:
+            out["missingSteps"].append(idx)
+        if idx in plans and "steps" in plans[idx]:
+            out["paths"] += 1
+            if count != sum(step[7] for step in plans[idx]["steps"]):
+                out["differentPath"].append(idx)
+    return out
+
+
 def decode(result):
     labels, chunks, battles, receipts, walks = {}, {}, [], [], {}
     for row in result["pairs"]:
@@ -182,6 +210,7 @@ def decode(result):
     if not frames or len(chunks) != len(frames):
         raise ValueError("No complete observation")
     result["pairs"] = battles
+    result["activity"] = activity_check(frames, walks)
     return frames
 
 

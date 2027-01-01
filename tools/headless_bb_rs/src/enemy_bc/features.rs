@@ -190,7 +190,7 @@ impl EbcTurnCtx {
         let need_reload = ((a.flags & FL_IS_XBOW) != 0 || (a.flags2 & FL2_HAS_FIREARM) != 0)
             && (a.flags & FL_IS_LOADED) == 0
             && a.ammo > 0;
-        ctx.base_f_v5[20] = if a.used_skill != 0 || a.tiles_moved > 0 {
+        ctx.base_f_v5[20] = if a.acted_this_turn() {
             -1.0
         } else if need_reload || (a.is_ranged() && ctx.min_cur <= 3) {
             1.0
@@ -383,7 +383,7 @@ pub fn extract_ebc_tail_ctx(
     // 48..56: Gen 87 EBC2 8 directed public features
     t[48 - OFF] = (dst_sh_allies as f32 / 3.0).clamp(0.0, 1.0);
     t[49 - OFF] = if dst_sh_in_front { 1.0 } else { 0.0 };
-    let is_sec_45 = (a.used_skill != 0 || a.tiles_moved > 0) && (4..=5).contains(&a.ap);
+    let is_sec_45 = a.acted_this_turn() && (4..=5).contains(&a.ap);
     t[50 - OFF] = if is_sec_45 {
         if cand.act_type == EACT_SHIELDWALL {
             1.0

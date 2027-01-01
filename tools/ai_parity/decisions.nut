@@ -1,6 +1,7 @@
 // Candidate-only recording at the native planning boundary. Commit a sample
 // only after the game has accepted the skill or completed a voluntary walk.
     /*OFFLINE_SERIALIZERS*/
+    sheetReader.installPlanBActivity(mod);
     local traceTravel=/*TRAVEL*/false;
     local sampleSeq=0, samples={}, frameLimit=/*PER_ACTOR*/5, playerSide=/*PLAYER_SIDE*/false;
     local function traceKeep(actor)

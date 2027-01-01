@@ -205,7 +205,7 @@ pub fn execute_company_order_rs(b: &mut FlatBattleState, uid: usize, sub: i16) -
                     b.actors[i].fat = (al.fat + 10).min(al.fat_max);
                 }
                 b.actors[i].effects |= EFF_ADRENALINE;
-                let adr_t = if al.is_turn_done == 0 && al.used_skill == 0 && al.tiles_moved == 0 {
+                let adr_t = if al.is_turn_done == 0 && !al.acted_this_turn() {
                     2
                 } else {
                     1

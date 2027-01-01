@@ -56,7 +56,7 @@ pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 
     let a = &b.actors[uid];
     if a.ward_round != b.round {
-        let fresh = a.taste.wards && a.tiles_moved == 0 && a.used_skill == 0 && a.wait_spent == 0;
+        let fresh = a.taste.wards && !a.acted_this_turn() && a.wait_spent == 0;
         if !fresh || !is_warden(b, uid) || b.rng.next_f32() >= STAYS {
             return None;
         }

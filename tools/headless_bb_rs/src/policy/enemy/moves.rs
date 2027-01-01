@@ -375,7 +375,7 @@ pub fn stays_put(b: &FlatBattleState, uid: usize) -> bool {
     if a.tiles_moved > 0 || (0..b.n_actors).any(|fi| objective(b, uid, fi) && beside(b.actors[fi].tile)) {
         return true;
     }
-    a.is_ranged() && a.used_skill != 0
+    a.is_ranged() && a.has_used_skill()
 }
 
 /// Somebody else still has a turn this round, so the unit can wait (`TurnSequenceBar.canEntityWait`).
@@ -392,7 +392,7 @@ pub fn idle(b: &FlatBattleState, uid: usize) -> u8 {
 /// How the turn of some enemies opens, whatever the model thinks of it.
 pub fn open_turn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
-    if a.used_skill != 0 || a.tiles_moved > 0 || a.is_rooted() {
+    if a.acted_this_turn() || a.is_rooted() {
         return None;
     }
     if is_shooter(a) {
@@ -413,7 +413,7 @@ pub fn open_turn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 /// `ai_engage_ranged`: at the start of his turn a shooter looks for a better place first.
 pub(super) fn shift(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
-    if a.used_skill != 0 || a.tiles_moved > 0 || a.is_rooted() {
+    if a.acted_this_turn() || a.is_rooted() {
         return false;
     }
     let near = nearest_foe(b, uid).unwrap_or(1);

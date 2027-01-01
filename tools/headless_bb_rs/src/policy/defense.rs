@@ -2099,7 +2099,7 @@ pub fn is_futile_or_sacrificial_rotation_rs(
     }
     // 1. Block exact same-partner ping-pong in the same turn (allows A<->B followed by A<->C!).
     if a.last_rot_partner_uid == au as i16
-        || ((a.used_skill != 0 || a.tiles_moved > 0) && b.is_root_turn_prev_tile(uid, al.tile))
+        || (a.acted_this_turn() && b.is_root_turn_prev_tile(uid, al.tile))
     {
         return true;
     }

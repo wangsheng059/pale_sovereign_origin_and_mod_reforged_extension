@@ -510,10 +510,11 @@ fn parse_live_public_value_inner(
             a.pri_hit_b = av.get("pHitB").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             a.pri_dist_pen = av.get("pDistP").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             a.ideal_range = a.pri_max_r.max(1);
-            a.tiles_moved = av.get("tm").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            a.tiles_moved = av.get("tm").and_then(Value::as_i64).unwrap_or(0).clamp(0, 127) as i8;
             a.va_tiles = av.get("vaTiles").and_then(Value::as_u64)
                 .unwrap_or(a.tiles_moved.max(0) as u64).min(127) as u8;
             a.va_root_tiles = a.va_tiles;
+            a.prior_used_skill = av["priorUse"].as_bool().unwrap_or(false);
             a.used_skill = av.get("us").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.wait_spent = av.get("ws").and_then(|x| x.as_u64()).unwrap_or(0) as u8;
             a.is_turn_done = (av["turnDone"].as_i64() == Some(1) || av["turnDone"].as_bool() == Some(true)) as u8;

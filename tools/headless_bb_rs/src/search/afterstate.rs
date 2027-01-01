@@ -1937,8 +1937,7 @@ pub fn generate_afterstate_records_fast_g85(
                         && has_afterstate_scorer()
                         && use_dagger_job
                         && b.round <= 16
-                        && b.actors[uid].tiles_moved == 0
-                        && b.actors[uid].used_skill == 0
+                        && !b.actors[uid].acted_this_turn()
                         && (b.actors[uid].ap >= 4 || b.actors[uid].can_second_wind_wait())
                     {
                         // Gen 88 Stage 3: Fast symmetric Plan-B self-play for mirror opponent:

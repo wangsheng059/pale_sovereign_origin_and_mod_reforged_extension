@@ -122,6 +122,7 @@ pub fn on_actor_turn_start(b: &mut FlatBattleState, uid: usize) -> bool {
     b.actors[uid].max_foes = zoc_count_at_layer(b, b.actors[uid].tile, b.actors[uid].side, b.actors[uid].is_airborne()).max(1) as i8;
     b.actors[uid].live_step_tile = -1;
     b.actors[uid].live_spear_zero_baked = 0;
+    b.actors[uid].prior_used_skill = false;
     b.actors[uid].used_skill = 0;
     b.actors[uid].berserk_spent = 0;
     b.actors[uid].quick_hands_spent = 0;

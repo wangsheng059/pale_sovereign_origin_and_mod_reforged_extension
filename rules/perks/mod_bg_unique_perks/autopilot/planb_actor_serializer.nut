@@ -2,6 +2,80 @@
 local A = ::BGP.Autopilot;
 local F = A.Frontline;
 
+// Session-only history for the private adapter and the isolated recorder.
+// A paid skill may return false on a miss. A wait resumes the current
+// turn, so only onTurnStart (never onTurnResumed) starts a new ledger.
+local activity = {};
+F.installPlanBActivity <- function( hookOwner )
+{
+    local active = function( actor )
+    {
+        if (actor == null || ::MSU.isNull(actor)) return null;
+        local id = actor.getID();
+        if (!(id in activity) || activity[id].round != ::Time.getRound()) return null;
+        local current = ::Tactical.TurnSequenceBar.getActiveEntity();
+        return current != null && !::MSU.isNull(current) && current.getID() == id ? activity[id] : null;
+    };
+    hookOwner.hook("scripts/states/tactical_state", function(q)
+    {
+        q.onInit = @(__original) function()
+        {
+            activity.clear();
+            return __original();
+        };
+    });
+    hookOwner.hook("scripts/entity/tactical/actor", function(q)
+    {
+        q.onTurnStart = @(__original) function()
+        {
+            activity[this.getID()] <- { round = ::Time.getRound(), steps = 0, used = false, pending = 0, origin = -1 };
+            return __original();
+        };
+        q.onMovementStart = @(__original) function( tile, tiles )
+        {
+            local progress = active(this);
+            if (progress != null)
+            {
+                progress.origin = tile == null ? -1 : tile.ID;
+                progress.pending = tiles;
+            }
+            return __original(tile, tiles);
+        };
+        q.onMovementFinish = @(__original) function( tile )
+        {
+            local progress = active(this);
+            if (progress != null)
+            {
+                if (tile != null && progress.origin >= 0 && progress.origin != tile.ID)
+                    progress.steps += ::Math.max(0, progress.pending);
+                progress.pending = 0;
+                progress.origin = -1;
+            }
+            return __original(tile);
+        };
+    });
+    hookOwner.hook("scripts/skills/skill", function(q)
+    {
+        q.use = @(__original) function( tile, free = false )
+        {
+            if (free) return __original(tile, free);
+            local actor = null, progress = null;
+            try
+            {
+                actor = this.getContainer().getActor();
+                progress = active(actor);
+            }
+            catch (ignored) {}
+            if (progress == null || progress.used) return __original(tile, free);
+            local ap = actor.getActionPoints(), fatigue = actor.getFatigue();
+            local ok = __original(tile, free);
+            if (ok || !::MSU.isNull(actor) && (actor.getActionPoints() < ap || actor.getFatigue() > fatigue))
+                progress.used = true;
+            return ok;
+        };
+    });
+};
+
 // Skill and defense before their multipliers, and the multipliers: situational bonuses join the first and are
 // scaled by the second (character.nut __getValueWithMult). Left out when nothing scales or rounds.
 F.statPartsJson <- function( _cp )
@@ -348,6 +422,12 @@ F.serializeActorCoreJson <- function( _ctx )
     // Gen 87 Pillar 1: Exact turn tiles moved (`tm`) and per-actor terrain movement costs (`mvC`: [fAp,fFat,rAp,rFat,sAp,sFat])
     try {
         local tmVal = 0;
+        local key = u.getID();
+        if (key in activity && activity[key].round == ::Time.getRound() && u.isTurnStarted())
+        {
+            tmVal = activity[key].steps;
+            if (activity[key].used) s += ",\"priorUse\":true";
+        }
         local vaSkM = uSk.getSkillByID("perk.rf_vigorous_assault");
         if (vaSkM != null)
         {

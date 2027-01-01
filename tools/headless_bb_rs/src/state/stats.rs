@@ -61,6 +61,16 @@ fn split_mult(live: f32, known: f32) -> f32 {
 }
 
 impl FlatActor {
+    #[inline]
+    pub fn has_used_skill(&self) -> bool {
+        self.prior_used_skill || self.used_skill != 0
+    }
+
+    #[inline]
+    pub fn acted_this_turn(&self) -> bool {
+        self.has_used_skill() || self.tiles_moved > 0
+    }
+
     /// Populate default per-actor terrain movement costs (`[flat, rough/forest, swamp]`) when `mvC` is absent.
     #[inline]
     pub fn init_default_mv_costs(&mut self) {

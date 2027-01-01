@@ -1,5 +1,6 @@
 // Only loaded by the private mirror.
 local F = ::BGP.Autopilot.Frontline;
+F.installPlanBActivity(::BGP.HooksMod);
 F.Private <- {
     Modes = ["纯 Plan A", "Plan B 辅助", "Plan B 主导", "后台对照"],
     LastMode = -1, ShadowID = -1, ShadowStart = 0.0, LastKey = "",

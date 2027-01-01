@@ -952,7 +952,7 @@ pub fn find_ranged_cover_blocker_from_view(
 }
 
 /// Exact Reforged 0.9.3 `actives.recover` Hard Constraint:
-/// Legal iff `tiles_moved == 0 && used_skill == 0 && ap >= req_ap` (where `req_ap` is the live
+/// Legal iff `!acted_this_turn() && ap >= req_ap` (where `req_ap` is the live
 /// `SSID_RECOVER` slot AP cost — typically 9 — so 7/7 AP units never emit invalid Recover candidates,
 /// and root live `usable == 0` is strictly respected until next turn resets `SSLOT_FL_LIVE_CHECKED`).
 #[inline]
@@ -973,7 +973,7 @@ pub fn can_use_recover(a: &FlatActor) -> bool {
         .find_skill_slot(SSID_RECOVER)
         .filter(|sl| sl.ap_cost > 0)
         .map_or(a.ap_max.min(9), |sl| sl.ap_cost as i16);
-    a.tiles_moved == 0 && a.used_skill == 0 && a.ap >= req_ap
+    !a.acted_this_turn() && a.ap >= req_ap
 }
 
 #[inline]

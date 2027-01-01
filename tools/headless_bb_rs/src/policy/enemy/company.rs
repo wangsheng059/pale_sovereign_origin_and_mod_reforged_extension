@@ -420,7 +420,7 @@ fn close_in(b: &mut FlatBattleState, uid: usize) -> bool {
 pub(super) fn advance(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     let a = &b.actors[uid];
     if !b.is_ai_ally(uid) || a.faction != PLAYER_ANIMALS || a.is_ranged() || a.flags & FL_HVT_CASTER != 0 || a.mount.riding
-        || a.tiles_moved > 0 || a.used_skill != 0 || a.is_rooted() || zones(b, uid) > 0
+        || a.acted_this_turn() || a.is_rooted() || zones(b, uid) > 0
         || foes(b, a.side).any(|f| b.map.tile_dist(a.tile, b.actors[f].tile) <= i32::from(a.pri_max_r).max(1))
     {
         return None;

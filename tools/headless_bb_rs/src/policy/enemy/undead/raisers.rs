@@ -196,6 +196,7 @@ fn renewed(like: &FlatActor) -> FlatActor {
     (d.hp, d.body_arm, d.head_arm) = (d.hp_max, d.body_arm_max, d.head_arm_max);
     d.ap = d.ap_max;
     d.fat = 0;
+    d.prior_used_skill = false;
     (d.is_turn_done, d.wait_spent, d.used_skill, d.tiles_moved) = (0, 0, 0, 0);
     d.effects &= !(EFF_NET | EFF_ROOTED | EFF_WEB | EFF_STUNNED | EFF_DAZED | EFF_STAGGERED | EFF_DISTRACTED | EFF_SHIELDWALL
         | EFF_SPEARWALL | EFF_RIPOSTE);

@@ -259,6 +259,8 @@ pub struct FlatActor {
     pub tiles_moved: i8,
     /// Ended his last turn on the tile he began it on.
     pub stood_still: bool,
+    /// Activity observed before this snapshot. Does not release live skill gates.
+    pub prior_used_skill: bool,
     pub used_skill: u8,
     pub wait_spent: u8,
     pub waited_last_round: u8,
@@ -853,6 +855,7 @@ impl Default for FlatActor {
             ideal_range: 1,
             tiles_moved: 0,
             stood_still: false,
+            prior_used_skill: false,
             used_skill: 0,
             wait_spent: 0,
             waited_last_round: 0,

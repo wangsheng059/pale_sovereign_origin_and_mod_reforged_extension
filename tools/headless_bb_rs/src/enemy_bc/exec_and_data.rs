@@ -829,7 +829,7 @@ pub fn step_enemy_bc_mixed(b: &mut FlatBattleState, uid: usize, model: &EnemyBcM
 fn step_by_model(b: &mut FlatBattleState, uid: usize, model: &EnemyBcModel, temp: f32, aggro_prob: f32, as_live: bool) -> u8 {
     let (already_acted, is_second_act_sw_choice, can_fast_march, a_wait_spent, a_tile, a_side, a_role) = {
         let a = &b.actors[uid];
-        let act = a.used_skill != 0 || a.tiles_moved > 0;
+        let act = a.acted_this_turn();
         let sw2 = act
             && a.has_shield()
             && (a.skills & SK_SHIELDWALL) != 0
@@ -1738,7 +1738,7 @@ pub fn extract_ebc_dataset_v6_from_live_jsonl(
             if b.is_camp { flags |= 1; }
             if b.is_ambush { flags |= 2; }
             if ctx.n_foe_spearwall > 0 { flags |= 4; }
-            if b.actors[uid].tiles_moved > 0 || b.actors[uid].used_skill != 0 { flags |= 8; }
+            if b.actors[uid].acted_this_turn() { flags |= 8; }
             let tactical_eq_mask = compute_tactical_eq_mask(&b, uid, &ctx, &cands[..nc], label_idx);
 
             let mut act_types = [0u8; MAX_EBC_CANDS];

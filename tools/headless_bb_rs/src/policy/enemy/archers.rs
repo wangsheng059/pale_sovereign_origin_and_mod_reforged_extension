@@ -155,7 +155,7 @@ pub(super) fn burn(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
     {
         return None;
     }
-    let (shots, origin, fresh) = (shots(a), a.tile, a.tiles_moved == 0 && a.used_skill == 0);
+    let (shots, origin, fresh) = (shots(a), a.tile, !a.acted_this_turn());
     let fire = *shots.iter().find(|s| s.burns)?;
     let foes = targets(b, uid);
     if fresh && foes.iter().any(|&o| b.map.tile_dist(origin, b.actors[o].tile) <= CLOSE) && b.rng.next_f32() < SHIFT {

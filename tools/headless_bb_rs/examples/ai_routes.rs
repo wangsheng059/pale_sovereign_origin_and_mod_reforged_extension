@@ -216,7 +216,7 @@ mod run {
                 let mut record = json!({"source":file,"row":i,"actor":uid,"id":o["actor"],"class":o["cls"],"round":b.round,
                     "live":o["skill"],"behavior":o["behavior"],"target":o["target"],"side":a.side,
                     "from":a.tile,"to":goal,"ap":a.ap,"native":native,"air":a.is_airborne(),"ridden":a.mount.riding,
-                    "ranged":a.is_ranged(),"used":a.used_skill,"walked":a.tiles_moved,"waited":a.wait_spent,
+                    "ranged":a.is_ranged(),"used":a.has_used_skill() as u8,"walked":a.tiles_moved,"waited":a.wait_spent,
                     "startZoc":actor_zoc_count_at(&b,uid,a.tile),"apCost":num(&o["before"])-num(&o["after"]),
                     "fatCost":num(&o["afterFat"])-num(&o["beforeFat"]),"base":base,"mix":mix});
                 if movement && goal >= 0 {
