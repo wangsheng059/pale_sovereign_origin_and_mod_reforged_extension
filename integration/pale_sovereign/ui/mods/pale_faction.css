@@ -52,7 +52,7 @@
     white-space: nowrap; text-overflow: ellipsis; overflow: hidden; min-width: 0;
 }
 .fh-helper { flex: 0 0 13rem; text-align: center; padding: 0.7rem; margin-right: 1rem; color: #e2c289; }
-.fh-helper:hover, .fh-filter [data-do]:hover { color: #fff3bb; }
+.fh-helper:hover, .fh-pick:hover { color: #fff3bb; }
 .fh-close {
     width: 4rem; height: 4rem; background: url("coui://gfx/ui/skin/icon_cross.png") center / 2.2rem 2.4rem no-repeat,
     url("coui://gfx/ui/skin/button_03_default.png") center / 100% 100% no-repeat;
@@ -87,14 +87,29 @@
     white-space: normal; word-wrap: break-word; text-align: center;
 }
 .fh-icon { width: 4.3rem; height: 4.3rem; margin-right: 0.8rem; flex-shrink: 0; object-fit: contain; }
-.fh-filter { display: flex; align-items: center; justify-content: space-between; height: 4.4rem; border-bottom: 1px solid #735a38; padding: 0 0.7rem; }
-.fh-filter > div { color: #ecd39f; }
-.fh-filter > div:after { content: " ▾"; font-size: 1.55rem; }
-.fh-filter span { color: #b59e74; font-size: 1.55rem; }
+.fh-filter { display: flex; align-items: center; height: 4.4rem; border-bottom: 1px solid #735a38; padding: 0 0.7rem 0 0; }
+.fh-filter span { color: #b59e74; font-size: 1.55rem; margin-left: auto; }
+.fh-pick {
+    position: relative; height: 3.7rem; line-height: 3.6rem; margin-right: 0.8rem; padding-left: 1.4rem; color: #ecd39f; font-size: 1.7rem;
+    white-space: nowrap; background: url("coui://gfx/ui/skin/button_tab_inactive.png") center / 100% 100% no-repeat;
+}
+.fh-pick:hover, .fh-pick.fh-open { background-image: url("coui://gfx/ui/skin/button_tab_default.png"); }
+.fh-pick > i {
+    position: absolute; right: 1.1rem; top: 1rem; width: 1.7rem; height: 1.7rem; transform: rotate(90deg);
+    background: url("coui://gfx/ui/skin/arrow_right.png") center / contain no-repeat;
+}
+.fh-menu {
+    position: absolute; z-index: 6; min-width: 17rem; max-height: 42rem; padding: 0.5rem; background: #21190f;
+    border: 0.15rem solid #92764d; box-shadow: 0 0.6rem 1.6rem #060503;
+}
+.fh-option { padding: 0.55rem 1.6rem 0.55rem 1.1rem; font-size: 1.75rem; line-height: 2.7rem; color: #e4d0a6; white-space: nowrap; }
+.fh-option:hover, .fh-option.fh-on { color: #ffeaa9; background: url("coui://gfx/ui/skin/list_item_02_hovered.png") center / 100% 100% no-repeat; }
+.fh-plain .fh-filter { display: none; }
 .fh-scroll { overflow-x: hidden; overflow-y: auto; padding-right: 0.45rem; }
 .fh-scroll::-webkit-scrollbar { width: 0.8rem; background: rgba(0,0,0,0.3); }
 .fh-scroll::-webkit-scrollbar-thumb { background: #877052; border: 1px solid #392c1f; }
 .fh-list, .fh-details, .fh-controls { position: absolute; top: 6.5rem; bottom: 1.35rem; left: 1.35rem; right: 1.35rem; }
+.fh-plain .fh-list { top: 1.35rem; }
 .fh-row { min-height: 6.75rem; padding: .55rem 1.2rem; margin-bottom: .45rem; }
 .fh-summary { min-width: 0; flex: 1; }
 .fh-summary b, .fh-summary span { display: block; white-space: pre-wrap; word-break: break-all; word-wrap: break-word; }

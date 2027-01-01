@@ -29,15 +29,19 @@ S.ledgerResources <- function()
 {
     if (!this.isActive())
         return this.plainResources();
-    local M = this.mountKeeper(), corpse = "防腐尸骸";
+    local M = this.mountKeeper(), corpse = "防腐尸骸", tip = "";
     if (M != null)
     {
         local quarters = M.getUndeadDailyQuarterUnits();
-        if (quarters > 0) corpse = "坐骑每日 −" + (quarters / 4) + ["", ".25", ".5", ".75"][quarters % 4];
+        if (quarters > 0) tip = "亡灵坐骑每日消耗 " + (quarters / 4) + ["", ".25", ".5", ".75"][quarters % 4] + " 点防腐尸骸。";
     }
-    if (this.get("Reserve") > this.reserveLimit()) corpse += " · 超额，暂停收入";
+    if (this.get("Reserve") > this.reserveLimit())
+    {
+        corpse += " · 超额";
+        tip += "已超过上限，暂停收入。";
+    }
     local list = [
-        { icon = "skills/pale_corpse_shot.png", value = this.get("Reserve"), cap = " / " + this.reserveLimit(), note = corpse, low = this.get("Reserve") < 5 },
+        { icon = "skills/pale_corpse_shot.png", value = this.get("Reserve"), cap = " / " + this.reserveLimit(), note = corpse, low = this.get("Reserve") < 5, tip = tip },
         { icon = "ui/items/pale/jade.png", value = this.countItems("misc.pale_jade"), cap = "", note = "古代魂玉", low = false },
         { icon = "ui/items/pale/chain_item.png", value = this.countItems("misc.pale_chain"), cap = "", note = "缚魂锁链", low = false },
         { icon = this.ledgerItemIcon("trade/salt_item"), value = this.countItems("misc.salt"), cap = "", note = "矿盐", low = false },
@@ -420,12 +424,14 @@ S.buildLedgerHome <- function()
     }
     else
     {
+        // 立誓前这一组全部锁着，原因统一写立誓，不提后面才轮到的条件
+        local lock = @(_why) oath == S.Oath.None ? "先立誓（勇士路线）" : _why;
         group("勇士", pet == null ? "空棺" : "吞魂 " + this.petGet(pet, "Devours") + " / " + this.devourCap(pet));
-        entry("检阅亡灵勇士", "检阅勇士", "属性、魂质、装备", "skills/pale_soul_guard.png", "先立誓", "查看全部亡灵宠物的属性、已吞魂质与装备，以及完整的可缚之魂图鉴。");
-        entry("魂玉铭刻", "魂玉铭刻", "铭刻与灵阶突破", "skills/pale_inscription_status.png", oath == this.Oath.None ? "先立誓" : "导师身旁没有勇士", "把古代魂玉磨成铭文刻进勇士的骨头，或突破灵阶。");
-        entry("剥离吞魂", "剥离吞魂", "取下一条已吞的魂", "skills/pale_chain.png", pet == null ? "导师身旁没有勇士" : "勇士还没有吞过魂", "取下勇士身上一条已吞的魂，返还 1 次吞魂次数。",
+        entry("检阅亡灵勇士", "检阅勇士", "属性、魂质、装备", "skills/pale_soul_guard.png", lock("先立誓"), "查看全部亡灵宠物的属性、已吞魂质与装备，以及完整的可缚之魂图鉴。");
+        entry("魂玉铭刻", "魂玉铭刻", "铭刻与灵阶突破", "skills/pale_inscription_status.png", lock("导师身旁没有勇士"), "把古代魂玉磨成铭文刻进勇士的骨头，或突破灵阶。");
+        entry("剥离吞魂", "剥离吞魂", "取下一条已吞的魂", "skills/pale_chain.png", lock(pet == null ? "导师身旁没有勇士" : "勇士还没有吞过魂"), "取下勇士身上一条已吞的魂，返还 1 次吞魂次数。",
             { cost = "" + this.StripSoulCost, costIcon = "ui/icons/asset_money.png", short = ::World.Assets.getMoney() < this.StripSoulCost });
-        entry("双生魂链", "双生魂链", "候补借魂或替战", "skills/pale_void_duality.png", "需要先登记候补棺椁", "用缚魂锁链连起勇士与候补棺椁：候补把第 1 个魂质借给勇士，或在勇士倒下时接替上场。");
+        entry("双生魂链", "双生魂链", "候补借魂或替战", "skills/pale_void_duality.png", lock(pet == null ? "导师身旁没有勇士" : "需要先登记候补棺椁"), "用缚魂锁链连起勇士与候补棺椁：候补把第 1 个魂质借给勇士，或在勇士倒下时接替上场。");
         local coffins = 0;
         foreach (i, text in texts)
             if (text.find("登记候补 ") == 0)
@@ -434,9 +440,9 @@ S.buildLedgerHome <- function()
                 ++coffins;
             }
         if (spare != null)
-            entry("让候补换到", "候补上阵", spare.m.Name, "skills/pale_soul_bind.png", "先立誓", "让候补棺椁换到导师身边，原来的勇士退为候补。");
+            entry("让候补换到", "候补上阵", spare.m.Name, "skills/pale_soul_bind.png", lock("先立誓"), "让候补棺椁换到导师身边，原来的勇士退为候补。");
         else
-            entry({ go = "x_reserve_pick", arg = "" }, "登记候补", "仓库里有 " + coffins + " 口棺椁", "skills/pale_soul_bind.png", coffins == 0 ? "仓库里没有另一口棺椁" : "", "从仓库里挑一口棺椁登记为候补，之后可以换位或结成双生魂链。");
+            entry({ go = "x_reserve_pick", arg = "" }, "登记候补", "仓库里有 " + coffins + " 口棺椁", "skills/pale_soul_bind.png", coffins == 0 ? lock("仓库里没有另一口棺椁") : "", "从仓库里挑一口棺椁登记为候补，之后可以换位或结成双生魂链。");
     }
 
     group("编制", "常驻 " + permanent.len() + " · 编制 " + ::World.getPlayerRoster().getSize() + " / " + ::World.Assets.getBrothersMax());
@@ -451,7 +457,7 @@ S.buildLedgerHome <- function()
         entry("炼化常驻亡灵", "炼化换玉", "把老兵炼成古代魂玉", "skills/pale_soulfire_lock.png", "没有 " + this.RefineLevel + " 级以上的亡灵", "把 " + this.RefineLevel + " 级以上的常驻亡灵投入魂火，换取古代魂玉。炼化后躯壳化为骨渣，无法挽回。");
     entry("肢体替换", "肢体替换", "移除 1 个负面特质", "skills/pale_rite_tendon.png", "还没有常驻亡灵", "换掉一名亡灵身上朽坏的部位，移除 1 个负面特质。", price(this.limbCost()));
     entry("优质拼装", "优质拼装", "注入 1 个正面特质", "skills/pale_rite_armor.png", "还没有常驻亡灵", "拼进一副上好的防腐尸骸，随机获得 1 个正面特质。每名限 " + this.GraftLimit + " 次。", price(this.graftCost()));
-    entry("生前契约", "生前契约", "把伤残老兵转为亡灵", "skills/pale_living_bond_status.png", "没有够格的伤残老兵", "带永久伤、击杀数大于 " + this.RitualMinKills + " 的活人弟兄可以转为低阶常驻亡灵：永久伤全部清除，继承 1 个生前特质。");
+    entry("生前契约", "生前契约", "把伤残老兵转为亡灵", "skills/pale_living_bond_status.png", oath == this.Oath.None ? "先立誓" : "没有够格的伤残老兵", "带永久伤、击杀数大于 " + this.RitualMinKills + " 的活人弟兄可以转为低阶常驻亡灵：永久伤全部清除，继承 1 个生前特质。");
 
     if ("CaptureCamp" in this)
     {
@@ -466,7 +472,7 @@ S.buildLedgerHome <- function()
     entry("尸骸工坊", "尸骸工坊", "急修、拆解、骨髓膏、造骑", "skills/pale_marrow_paste.png", "先立誓", "把防腐尸骸用在急修、拆解、强化和制作亡灵坐骑上。");
     local site = this.localSite(0, true);
     entry("征召常驻亡灵", "征召亡灵", site == null ? "" : site.Name, "skills/pale_summon_skeleton.png",
-        oath == this.Oath.None ? "未立誓" : (site == null ? "附近没有登记地点" : (this.get(site.Key + "Recruited") != 0 ? "这处地点已经征召过" : (reserve < this.recruitCost() ? "防腐尸骸不足" : "名册已满"))),
+        oath == this.Oath.None ? "先立誓" : (site == null ? "附近没有登记地点" : (this.get(site.Key + "Recruited") != 0 ? "这处地点已经征召过" : (reserve < this.recruitCost() ? "防腐尸骸不足" : "名册已满"))),
         "站在登记地点 2 格以内，可以从那里征召一名常驻亡灵，每处限 1 次。", price(this.recruitCost()));
     local open = this.ledgerSites();
     entry({ go = "x_sites", arg = "" }, "登记地点", open.filter(@(_, s) s.open).len() + " 处还能征召", "skills/pale_grave_pact_status.png", open.len() == 0 ? "还没有登记过地点" : "", "列出全部登记过的战场与遗址，看距离和方位，点一下就在大地图上找到它。");

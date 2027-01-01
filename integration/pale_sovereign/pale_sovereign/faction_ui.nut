@@ -7,7 +7,7 @@ F.WindowDeferred <- null;
 F.WindowFeed <- [];
 F.WindowTabs <- [
     ["news","当前威胁","threat"],["sites","据点与设施","sites"],["units","运输与军队","supply"],
-    ["front","北境与冥界","threat"],["jobs","合同与求援","contracts"],["local","附近行动","nearby"],["allies","占领与随军","available"],
+    ["front","北境与冥界","mammoth_bones"],["jobs","合同与求援","contracts"],["local","附近行动","nearby"],["allies","占领与随军","available"],
     ["order","王庭议事厅","capital_court"],["games","比武与御苑","champions"],["history","战报与回执","pending"]
 ];
 F.WindowBuilders <- {};
@@ -123,7 +123,7 @@ F.openPanel <- function( site=null, mode="news", source="", anchor="" )
     if (!(page in this.WindowBuilders)) return false;
     ::Tooltip.hide();
     local w={ Token=++this.WindowNumber, Version=0, Seq=0, Ops={}, Page="", Label="", Object="", Focus="", Stack=[], Prompt=null,
-        Receipt="", Ledger=ledger, Source=source, Locked=false, Paused=false, Busy=false, Picks=[], Form="", Temp=null, Model=null };
+        Receipt="", Ledger=ledger, Source=source, Tabbed=false, Locked=false, Paused=false, Busy=false, Picks=[], Form="", Temp=null, Model=null };
     this.Window=w;
     this.windowPage(page,this.tabLabel(page),h==null?anchor:h.UID,anchor,false);
     if (!ledger)
@@ -306,7 +306,13 @@ F.windowInput <- function( a )
             foreach (tab in this.uiTabs())
             {
                 if (value!=tab[0]) continue;
-                if (w.Page!=value) this.windowPage(value,tab[1]);
+                // Tabs are top-level pages. Only child pages leave a step for Esc.
+                if (w.Page!=value || w.Stack.len()>0)
+                {
+                    w.Stack.clear();
+                    w.Tabbed=true;
+                    this.windowPage(value,tab[1],"","",false);
+                }
                 return this.displayWindow();
             }
             return null;

@@ -533,7 +533,7 @@ F.uiPatrol <- function( m,p )
 };
 B["local"] <- function( m,w )
 {
-    local towns=0,patrols=0, fromKey=w.Stack.len()==0;
+    local towns=0,patrols=0, fromKey=w.Stack.len()==0 && !w.Tabbed;
     if ("nearFrontier" in F) F.nearFrontier(m,w);
     if (w.Source!="command_patrol" || !fromKey)
     foreach (s in ::World.EntityManager.getSettlements())

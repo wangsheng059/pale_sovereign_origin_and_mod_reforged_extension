@@ -53,7 +53,7 @@
         var html = "";
         for (var i = 0; i < (list || []).length; ++i) {
             var r = list[i];
-            html += '<div class="pf-ri' + (r.low ? " is-low" : "") + '">' + pic(r.icon) + "<b>" + esc(r.value) + "<i>" + esc(r.cap) + "</i></b><span>" + esc(r.note) + "</span></div>";
+            html += '<div class="pf-ri' + (r.low ? " is-low" : "") + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : "") + ">" + pic(r.icon) + "<b>" + esc(r.value) + "<i>" + esc(r.cap) + "</i></b><span>" + esc(r.note) + "</span></div>";
         }
         ui.res.html(html);
     }

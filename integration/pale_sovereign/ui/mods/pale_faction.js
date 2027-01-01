@@ -2,6 +2,7 @@
 (function () {
     "use strict";
     var P = WorldEventScreen.prototype, T = WorldScreenTopbarOptionsModule.prototype;
+    var ORDERS = ["默认顺序", "距离最近", "即将到期"];
     var active = null, timer = 0, options = T.createDIV, assets = T.onAssetsInformation, destroy = T.destroyDIV;
     function text(v) {
         return $("<span/>").text(v === null || typeof v === "undefined" ? "" : String(v)).html().replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -124,6 +125,8 @@
             if (u !== active || u.busy || !u.model) return;
             var el = $(this), key = el.attr("data-do"), param = el.attr("data-arg") || "";
             if (u.model.ask && key !== "yes" && key !== "cancel") return;
+            if (key === "menu") { openMenu(u, param); return; }
+            closeMenu(u);
             if (el.hasClass("fh-disabled")) { status(u, el.attr("data-why")); return; }
             if (key === "pick") choose(u, +param);
             else if (key === "act") {
@@ -135,23 +138,49 @@
             } else if (key === "back") goBack(u);
             else if (key === "sort" || key === "group") {
                 var s = u.history[u.view];
-                if (key === "sort") s.order = (s.order + 1) % 3;
-                else s.group = (s.group + 1) % (s.groups.length + 1);
+                if (key === "sort") s.order = +param;
+                else s.group = +param;
                 s.scroll = 0;
                 s.id = "";
                 s.scrollText = 0;
                 renderList(u);
-            } else if (key === "tab" && param === u.model.page) {
+            } else if (key === "tab" && param === u.model.page && !u.model.level) {
                 u.detail = false;
                 resize(u);
             } else if (key === "help" && u.model.page === "help") goBack(u);
             else call(u, key, param);
+        }).on("click", function (ev) {
+            if (!$(ev.target).closest(".fh-menu").length) closeMenu(u);
         }).on("mouseenter", ".fh-disabled", function () {
             status(u, $(this).attr("data-why"));
         }).on("mouseleave", ".fh-disabled", function () {
             status(u);
         });
         return u;
+    }
+    function closeMenu(u) {
+        var menu = u.root.find(".fh-menu");
+        u.root.find(".fh-pick").removeClass("fh-open");
+        menu.remove();
+        return menu.length > 0;
+    }
+    function openMenu(u, kind) {
+        var s = u.history[u.view], el = u.root.find('.fh-pick[data-arg="' + kind + '"]'), was = el.hasClass("fh-open");
+        var names = kind === "group" ? ["全部阵营"].concat(s.groups) : ORDERS, at = kind === "group" ? s.group : s.order, html = "";
+        closeMenu(u);
+        if (was || !el.length) return;
+        for (var i = 0; i < names.length; ++i) {
+            if (kind === "sort" && !s.orders[i]) continue;
+            html += '<div data-do="' + kind + '" data-arg="' + i + '" class="fh-option' + (i === at ? " fh-on" : "") + '">' + text(names[i]) + "</div>";
+        }
+        el.addClass("fh-open");
+        $('<div class="fh-menu fh-scroll"/>').html(html).css({ left: el[0].offsetLeft + "px", top: el[0].offsetTop + el[0].offsetHeight + "px" })
+            .appendTo(u.root.find(".fh-mid"));
+    }
+    // Reserve the painted glyph width, otherwise the arrow lands on the last character.
+    function picker(kind, label) {
+        return '<div data-do="menu" data-arg="' + kind + '" class="fh-pick" style="width:' + Math.min(27, wrapLines(label, 99)[0].width * 1.8 + 4.6) + 'rem">' +
+            text(label) + "<i></i></div>";
     }
     function status(u, custom) {
         var row = u.selected, m = u.model;
@@ -192,12 +221,13 @@
         ev.preventDefault();
         if (u.busy || ev.repeat || u.closeKey) return;
         u.closeKey = true;
-        if (code === 27) goBack(u);
+        if (code === 27) { if (!closeMenu(u)) goBack(u); }
         else if (u.model.ask) call(u, "cancel");
     }
     function keyup() { if (active) active.closeKey = false; }
     function resize(u) {
         if (!u) return;
+        closeMenu(u);
         var rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 10;
         var width = window.innerWidth, height = window.innerHeight, small = width < 1420 || height < 780;
         var scale = Math.min(1, (width - 32) / ((small ? 110 : 126) * rem), (height - 24) / (82.8 * rem));
@@ -258,14 +288,21 @@
         status(u);
     }
     function renderList(u) {
-        var m = u.model, s = u.history[u.view], i, r, groups = [], html = "", index = -1, kept = [];
+        var m = u.model, s = u.history[u.view], i, r, groups = [], html = "", index = -1, kept = [], near = false, soon = false;
         for (i = 0; i < m.rows.length; ++i) {
             r = m.rows[i];
             if (r.group && groups.indexOf(r.group) === -1) groups.push(r.group);
+            if (r.away < 9999) near = true;
+            if (r.due < 99999) soon = true;
             r.pos = i;
         }
+        // Offer only the filters that can change this list.
+        if (groups.length < 2) groups = [];
         s.groups = groups;
+        s.orders = [true, near, soon];
         if (!groups[s.group - 1]) s.group = 0;
+        if (!s.orders[s.order]) s.order = 0;
+        var sorts = m.rows.length > 1 && (near || soon);
         for (i = 0; i < m.rows.length; ++i) if (!s.group || m.rows[i].group === groups[s.group - 1]) kept.push(m.rows[i]);
         kept.sort(function (a, b) {
             if (a.tagged !== b.tagged) return a.tagged ? -1 : 1;
@@ -274,8 +311,9 @@
             return a.pos - b.pos;
         });
         u.list = kept;
-        u.root.find(".fh-filter").html('<div data-do="group">' + text(s.group ? groups[s.group - 1] : "全部阵营") +
-            '</div><div data-do="sort">' + ["默认顺序", "距离最近", "即将到期"][s.order] + '</div><span>' + kept.length + " 项</span>");
+        u.root.find(".fh-filter").html((groups.length ? picker("group", s.group ? groups[s.group - 1] : "全部阵营") : "") +
+            (sorts ? picker("sort", ORDERS[s.order]) : "") + "<span>" + kept.length + " 项</span>");
+        u.root.find(".fh-mid").toggleClass("fh-plain", !groups.length && !sorts);
         for (i = 0; i < kept.length; ++i) if (kept[i].id === s.id) index = i;
         if (index < 0 && kept.length) index = 0;
         u.selected = index < 0 ? null : kept[index];

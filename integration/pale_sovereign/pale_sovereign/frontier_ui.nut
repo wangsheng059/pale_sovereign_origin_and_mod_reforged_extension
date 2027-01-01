@@ -179,9 +179,10 @@ B.northCamp <- function(m,w)
             site.isInCombat()?"该营地正在战斗中。":"",F.of(site));
     F.uiNorthCaptive(m,site,r);
     if ("uiChallenge" in F) F.uiChallenge(m,site);
-    foreach (entry in [["northTrade","北地换物场",30],["northHire","部众火塘",30],["northCraft","北地剥制师",30],["northBarber","战纹理发师",30],["northJobs","部落委托",15],["northBlood","血盟荣典",85]])
+    foreach (entry in [["northTrade","北地换物场",30,"trader"],["northHire","部众火塘",30,"TribalWarband"],["northCraft","北地剥制师",30,"membrane"],
+        ["northBarber","战纹理发师",30,"ui/backgrounds/background_58.png"],["northJobs","部落委托",15,"contracts"],["northBlood","血盟荣典",85,"coupon"]])
     {
-        local row=F.uiLine(m,entry[0],entry[1],"关系 "+entry[2]+" 开放","","capital_barbarian");
+        local row=F.uiLine(m,entry[0],entry[1],"关系 "+entry[2]+" 开放","",entry[3]);
         F.uiLink(row,"查看",entry[0],w.Object,null,n<entry[2]?"北地关系不足。":"");
     }
     local circle=F.uiLine(m,"glory","荣耀决斗圈","白昼 · 关系 70","徒步决斗。不得带坐骑、宠物或外援。","champions");
