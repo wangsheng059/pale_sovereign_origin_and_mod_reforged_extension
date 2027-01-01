@@ -153,8 +153,23 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
             }
             local before = actor.getActionPoints(), result = __original(_targetTile, _forFree);''')
     if drop:
-        src = src.replace('c.ok(stats.applied>0,"executed Plan B")',
-                          'c.ok(!PF.Rollout.ServerOnline && stats.actions>0, "offline fallback after shutdown")')
+        from client import once
+        src = once(src, 'if (job.Mode==2) c.ok(stats.applied>0,"executed Plan B");', '')
+        # The number of actions before the socket closed is not evidence of
+        # recovery. Count real actions after a reply and a confirmed disconnect.
+        src = once(src, "    local jobs = [];", """    local lostActions = 0, offlineExec = -1;
+    local jobs = [];""")
+        src = once(src, "++s.actions;", """++s.actions;
+                    if (!PF.Rollout.ServerOnline && (PF.Private.Hits > 0 || PF.Private.ShadowHits > 0)) {
+                        if (offlineExec < 0) offlineExec = PF.Private.Executed;
+                        ++lostActions;
+                        ::logInfo("[PrivatePB] offlineAction " + ::Time.getRound() + " " + actor.getID() + " " + id);
+                    }""")
+        src = once(src, 'T.logPair("plan_a_"', '''stats.afterDisconnect <- lostActions;
+                c.ok(!PF.Rollout.ServerOnline && stats.actions>0, "offline fallback after shutdown");
+                c.ok(lostActions>0, "continued acting after losing a previously connected server");
+                c.eq(offlineExec,PF.Private.Executed,"no stale takeover after returning to local play");
+                T.logPair("plan_a_"''')
     if wait_trace:
         from client import once
         # An old agent can finish another think() after a round-capped
@@ -188,6 +203,11 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
         hooks = Path(__file__).with_name("wait_trace.nut").read_text("utf8")
         src = once(src, "    local jobs = [];", hooks + "\n    local jobs = [];")
         src = once(src, "if (ourTarget) bench.Score.taken", '''waitLog(this, "damage", "" + loss);
+            if (ourTarget && loss > 0 && this.isWaitActionSpent()) {
+                local cause = "unknown";
+                try { if (_skill != null && !::MSU.isNull(_skill)) cause = _skill.getID(); } catch (err) {}
+                waitLog(this, "damageCause", cause);
+            }
             if (!ourTarget && loss > 0 && _attacker != null && !::MSU.isNull(_attacker)
                 && _skill != null && !::MSU.isNull(_skill) && _skill.isAttack()) {
                 local key = ::Time.getRound() + ":" + _attacker.getID() + ":" + _skill.getID();
@@ -374,8 +394,10 @@ if __name__ == "__main__":
         parser.error("--built requires --candidate or --offline")
     if args.candidate and (args.offline or not args.candidate.is_file()):
         parser.error("--candidate requires an existing binary and an online test")
-    if args.drop and (args.offline or args.modes != [2]):
-        parser.error("--drop requires --modes 2 and a dedicated server")
+    if args.drop and (args.offline or args.modes not in ([1],[2],[3]) or args.party in SERIES):
+        parser.error("--drop requires one online assisted, primary or shadow test on a dedicated server")
+    if args.drop and args.modes != [2] and not args.candidate:
+        parser.error("Assisted and shadow disconnects require an isolated --candidate")
     if not re.fullmatch("[a-zA-Z0-9_-]+", args.name):
         parser.error("Invalid result name")
     run(args)
