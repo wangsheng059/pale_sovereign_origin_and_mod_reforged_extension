@@ -5,6 +5,7 @@ use serde_json::Value;
 
 pub(crate) const TAME_SID: &str = "actives.companions_tame";
 
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Copy, Clone, Debug)]
 pub(crate) struct TameOffer {
     targets: u64,

@@ -39,6 +39,7 @@ pub struct CorpseGearInfo {
 
 /// Keep only initialized actors in the hot clone path. Dead actors retain their
 /// indices and full gear. Spare capacity is never read or copied between branches.
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Default)]
 pub struct ActorRoster(Vec<FlatActor>);
 
@@ -98,6 +99,7 @@ roster_range!(std::ops::RangeTo<usize>);
 roster_range!(std::ops::Range<usize>);
 roster_range!(std::ops::RangeInclusive<usize>);
 
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Clone)]
 pub struct FlatBattleState {
     pub map: Arc<FlatMap>,
@@ -1461,6 +1463,19 @@ impl FlatBattleState {
             let u = self.turn_queue[self.tq_head];
             self.tq_head += 1;
             self.active_uid = u as i16;
+            #[cfg(feature = "decision-trace")]
+            if (u as usize) < self.n_actors {
+                let a = &mut self.actors[u as usize];
+                if a.wait_trace.round != 0 && a.alive() && a.is_turn_done == 0 {
+                    if self.round == a.wait_trace.round && a.wait_spent != 0 {
+                        a.wait_trace.resumed = true;
+                        a.wait_trace.resume_ap = a.ap;
+                        a.wait_trace.hp_resume = a.hp;
+                    } else if self.round == a.wait_trace.round + 1 {
+                        a.wait_trace.next = true;
+                    }
+                }
+            }
             Some(u)
         } else {
             self.active_uid = -1;

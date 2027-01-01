@@ -1851,6 +1851,8 @@ fn run_wave_batched_puct_gen79(
                 continue;
             }
             let v = jb.final_score as f64;
+            #[cfg(feature = "decision-trace")]
+            super::wait_trace::record(jb.root_arm, 0, jb.state, root_uid);
             for &(ni, ai) in jb.path {
                 arena[ni].q_sum[ai] += v;
                 arena[ni].q_sq[ai] += v * v;
@@ -2350,6 +2352,8 @@ fn run_wave_batched_puct_gen79(
             let va = ja.final_score as f64;
             // Live-update visited Enemy HVT Min nodes symmetrically so both arm 0 and alt reach mature counter-play!
             for (jb, val) in [(j0, v0), (ja, va)] {
+                #[cfg(feature = "decision-trace")]
+                super::wait_trace::record(jb.root_arm, 1, jb.state, root_uid);
                 for &(ni, ai) in jb.path {
                     if ni > 0 && arena[ni].is_min_node {
                         arena[ni].q_sum[ai] += val;

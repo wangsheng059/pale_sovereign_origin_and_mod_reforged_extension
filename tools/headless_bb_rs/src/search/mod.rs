@@ -10,6 +10,10 @@ mod doctrine_router;
 mod g92_head;
 mod profile;
 mod tree;
+#[cfg(feature = "decision-trace")]
+mod wait_trace;
+#[cfg(feature = "decision-trace")]
+pub use wait_trace::*;
 
 pub use afterstate::*;
 pub use board_features::*;

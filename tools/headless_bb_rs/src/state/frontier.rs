@@ -23,6 +23,7 @@ pub enum FrontMode {
     Order,
 }
 
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Clone, Copy, Debug)]
 pub struct FrontAction {
     pub skill: FrontSkill,
@@ -93,6 +94,7 @@ pub const DECREE: usize = 18;
 pub const ERE_WE_GO: usize = 19;
 pub const N_FRONT_EFFECTS: usize = 20;
 
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Default, Debug, Copy, Clone)]
 pub struct FrontUnit {
     pub roles: u32,
@@ -147,6 +149,7 @@ pub struct Modifiers {
     pub physical: i16,
 }
 
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Clone, Debug, Default)]
 pub struct Terrain {
     pub snow: [u64; 16],
@@ -171,6 +174,7 @@ pub enum ObjectiveKind {
     Other,
 }
 
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Clone, Debug)]
 pub struct Objective {
     pub kind: ObjectiveKind,
@@ -179,6 +183,7 @@ pub struct Objective {
     pub hp: i16,
 }
 
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Default, Clone, Debug)]
 pub struct FrontField {
     pub terrain: Option<Arc<Terrain>>,

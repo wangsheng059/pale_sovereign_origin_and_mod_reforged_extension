@@ -36,7 +36,7 @@ def valid(info):
 
 
 @contextlib.contextmanager
-def server(require_new=False, *, candidate=None):
+def server(require_new=False, *, candidate=None, audit=None):
     if candidate is not None and not require_new:
         raise ValueError("A candidate must own a fresh test server")
     port = CANDIDATE_PORT if candidate is not None else PORT
@@ -63,6 +63,14 @@ def server(require_new=False, *, candidate=None):
     if candidate is not None:
         args.extend(["--model", AI / "gen88_afterstate.onnx", "--head", AI / "gen88_afterstate_head.bin",
                      "--enemy-bc", AI / "enemy_bc_v6.1.bin"])
+    if audit is not None:
+        if candidate is None:
+            raise ValueError("Only isolated servers can capture test traffic")
+        for flag, suffix in [("--dump-live-diff", ".boards.jsonl"), ("--audit-4table", ".audit.jsonl")]:
+            dest = audit.with_suffix(suffix)
+            if dest.exists():
+                raise FileExistsError(dest)
+            args.extend([flag, dest])
     logs = AI / "private_logs"
     logs.mkdir(exist_ok=True)
     log_name = "candidate.log" if candidate is not None else "server.log"

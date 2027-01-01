@@ -35,7 +35,7 @@ HUD_CHECK = r"""
 """
 
 
-def generate(modes, rounds, offline, drop=False, party="mixed"):
+def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False, seed=37001, formation=0):
     src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text("utf8")
     if party != "mixed":
         sys.path.insert(0, str(ROOT / "tools/ai_bench"))
@@ -109,6 +109,19 @@ def generate(modes, rounds, offline, drop=False, party="mixed"):
     if drop:
         src = src.replace('c.ok(stats.applied>0,"executed Plan B")',
                           'c.ok(!PF.Rollout.ServerOnline && stats.actions>0, "offline fallback after shutdown")')
+    if wait_trace:
+        from client import once
+        src = once(src, "Form=formations[0], Seed=37001", f"Form=formations[{formation}], Seed={seed}")
+        hooks = Path(__file__).with_name("wait_trace.nut").read_text("utf8")
+        src = once(src, "    local jobs = [];", hooks + "\n    local jobs = [];")
+        src = once(src, "if (ourTarget) bench.Score.taken", 'waitLog(this, "damage", "" + loss);\n            if (ourTarget) bench.Score.taken')
+        src = once(src, "local s = bench.Score;\n                if (::Time.getRound()", '''waitLog(actor, "skill", id + "/" + before + "/" + this.isAttack());
+                local s = bench.Score;
+                if (::Time.getRound()''')
+        src = once(src, 'bench.Active = true;', '''bench.Active = true;
+            ::logInfo("[PrivatePB] trial " + job.Mode + " " + job.Seed + " " + job.Form.ID);''')
+        src = once(src, 'T.logPair("plan_a_"', '''foreach (k, v in stats) ::logInfo("[PrivatePB] stat " + k + "=" + v);
+                T.logPair("plan_a_"''')
     return src.replace("six real rounds", "controlled rounds")
 
 
@@ -139,7 +152,8 @@ def run(args):
     OUT.mkdir(exist_ok=True)
     port = CANDIDATE_PORT if args.candidate else PORT
     fingerprint = digest(args.candidate) if args.candidate else None
-    game = refresh(test=True, candidate=args.candidate is not None, built=args.built)
+    game = refresh(test=True, candidate=args.candidate is not None or args.offline, built=args.built,
+                   wait_trace=args.wait_trace)
     built = built_packages()[1] if args.built else None
     suite.use_game(game, ROOT / "tools/cavalry_tests")
     fast_ui = suite.build_fast_ui_js
@@ -147,10 +161,12 @@ def run(args):
     suite.EXPECTED_OFFICIAL_ZIP_COUNT = len(installed()[0]) + 1
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         path = Path(tmp) / "gprivatepb.nut"
-        path.write_text(generate(args.modes, args.rounds, args.offline, args.drop, args.party), encoding="utf8")
+        path.write_text(generate(args.modes, args.rounds, args.offline, args.drop, args.party,
+                                 args.wait_trace, args.seed, args.formation), encoding="utf8")
         suite.GROUPS["gprivatepb"] = {"file": str(path), "title": "Private AI"}
+        capture = OUT / args.name if args.wait_trace and args.candidate else None
         service = (running_server(args.running_pid) if args.running_pid is not None else
-                   contextlib.nullcontext() if args.offline else server(require_new=True, candidate=args.candidate))
+                   contextlib.nullcontext() if args.offline else server(require_new=True, candidate=args.candidate, audit=capture))
         with service as status:
             if status:
                 print("Provider",status["ep"], flush=True)
@@ -202,8 +218,20 @@ if __name__ == "__main__":
     parser.add_argument("--built", action="store_true", help="Use committed public candidate packages before install")
     parser.add_argument("--candidate", type=Path, help="Test a release executable on a separate loopback port")
     parser.add_argument("--drop", action="store_true")
+    parser.add_argument("--wait-trace", action="store_true")
+    parser.add_argument("--seed", type=int, default=37001)
+    parser.add_argument("--formation", type=int, choices=range(3), default=0)
     parser.add_argument("--party", choices=("mixed","guardian","infantry"), default="mixed")
     args = parser.parse_args()
+    if (args.formation and args.party != "mixed") or ((args.seed != 37001 or args.formation) and not args.wait_trace):
+        parser.error("Custom formations need mixed parties, seed/formation require --wait-trace")
+    if args.offline:
+        try:
+            request("/health", port=CANDIDATE_PORT)
+        except ConnectionRefusedError:
+            pass
+        else:
+            parser.error("Offline check requires a free candidate port")
     if args.running_pid is not None and (args.candidate or args.drop or args.offline or args.running_pid <= 0):
         parser.error("--running-pid requires an online installation and forbids shutdown tests")
     if args.built and not args.candidate:

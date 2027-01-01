@@ -685,6 +685,10 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
             .and_then(|v| v.as_bool())
             .or(Some(st.default_expected_afterstate)),
     };
+    #[cfg(feature = "decision-trace")]
+    if debug_4table && use_ruid < state.n_actors {
+        headless_bb_rs::search::begin_wait_trace(&mut state, use_ruid);
+    }
     let dec = decide_plan_b_on_state(&state, use_ruid, &dec_cfg);
     let mut best_idx = dec.best_idx;
     let eff_cand = dec.materialized_cand.unwrap_or(dec.best_cand);
@@ -954,6 +958,9 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
                 .unwrap_or_default();
             json!({
                 "kind": ck,
+                "slot": c.slot_idx,
+                "dest": c.dest_tile,
+                "uid": c.target_uid,
                 "action": atomic_kind_name(ck),
                 "skill_id": sid,
                 "target_id": tid_ext,
@@ -1005,6 +1012,11 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
                 "total_sims": dec.total_sims,
                 "elapsed_ms": elapsed_ms,
                 "table1_live_legal": live_legal,
+                "request": payload,
+                "result": &resp,
+                "base_probe": headless_bb_rs::policy::probe_regime_base_action(
+                    &state.clone_public_belief(rng_seed, false), use_ruid, fallback_regime as u8
+                ).as_ref().map(&cand_to_json),
                 "table2_rust_pre_prune": pre_json,
                 "table3_rust_search_cands": search_json,
             })
@@ -1012,6 +1024,14 @@ fn evaluate_plan_b_gen81(payload: &Value, req_body_bytes: usize, default_budget_
             let _ = atx.try_send(rec_4t);
         }
         if debug_4table {
+            #[cfg(feature = "decision-trace")]
+            {
+                let public = state.clone_public_belief(rng_seed, false);
+                let action = headless_bb_rs::policy::probe_regime_base_action(&public, use_ruid, fallback_regime as u8);
+                resp["base_probe"] = action.as_ref().map(&cand_to_json).unwrap_or(Value::Null);
+                resp["wait_trace"] = headless_bb_rs::search::wait_report(
+                    &state, use_ruid, &dec.search_cands, action, fallback_regime as u8, rng_seed, en_aggro);
+            }
             resp["rust_pre_prune"] = json!(pre_json);
             resp["rust_post_prune"] = json!(search_json);
             resp["root_actor_parsed"] = json!({

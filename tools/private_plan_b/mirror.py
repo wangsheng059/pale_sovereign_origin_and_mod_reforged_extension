@@ -53,7 +53,7 @@ def built_packages():
     return paths, {"origin": origin, "packages": expected}
 
 
-def refresh(test=False, *, candidate=False, built=False):
+def refresh(test=False, *, candidate=False, built=False, wait_trace=False):
     from client import assemble, BRIDGE, once
     from backend import PORT, CANDIDATE_PORT
     if candidate and not test:
@@ -68,6 +68,14 @@ def refresh(test=False, *, candidate=False, built=False):
     data = target / "data"
     data.mkdir(parents=True, exist_ok=True)
     changes, extra = assemble(paths[RULES])
+    if wait_trace:
+        if not test:
+            raise ValueError("Wait tracing requires an isolated game")
+        from client import AUTO
+        key = AUTO + "/planb_client_and_hud.nut"
+        extra[key] = once(extra[key], "++F.Private.Hits;", '''++F.Private.Hits;
+            ::logInfo("[PrivatePB] reply " + reqId + " " + F.PlanB.InFlightActorID + " " + ::Time.getRound()
+                + " " + _data.action_kind + " " + _data.base_materialized + " " + _data.override_active);''')
     if candidate:
         extra[BRIDGE] = once(extra[BRIDGE], f"http://127.0.0.1:{PORT}", f"http://127.0.0.1:{CANDIDATE_PORT}")
     with tempfile.TemporaryDirectory(dir=target) as scratch:

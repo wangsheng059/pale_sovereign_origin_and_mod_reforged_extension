@@ -652,6 +652,13 @@ pub fn run_away(b: &mut FlatBattleState, uid: usize) {
 
 #[inline]
 pub fn on_actor_turn_end(b: &mut FlatBattleState, uid: usize) {
+    #[cfg(feature = "decision-trace")]
+    {
+        let a = &mut b.actors[uid];
+        if a.wait_trace.round == b.round && a.wait_trace.resumed {
+            a.wait_trace.spent |= a.ap < a.wait_trace.resume_ap;
+        }
+    }
     if b.active_uid == uid as i16 {
         b.active_uid = -1;
     }

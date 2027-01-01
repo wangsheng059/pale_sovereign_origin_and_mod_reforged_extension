@@ -72,6 +72,7 @@ impl ChannelWeapon {
 }
 
 // Pack layer lifetimes into three two-bit cells per school, oldest first.
+#[cfg_attr(feature = "decision-trace", derive(PartialEq))]
 #[derive(Default, Debug, Copy, Clone)]
 pub struct ElementState {
     pub skills: [ChannelRule; super::MAX_SKILL_SLOTS],
