@@ -2,11 +2,13 @@
 
 [中文说明](README.zh-CN.md)
 
-A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign origin and Reforged 0.10.0. All origins support local tactical automation.
+A Battle Brothers GOG 1.5.2.3 mod collection built around the Pale Sovereign origin and Reforged 0.10.1. All origins support local tactical automation.
 
-**Start a new campaign with V6.4.** Use GOG 1.5.2.3, Reforged 0.10.0, MSU 1.9.0 and Modern Hooks 0.7.0. Keep a backup of older saves with their corresponding game installation.
+**A new campaign is recommended for V6.5.** Use GOG 1.5.2.3, Reforged 0.10.1, MSU 1.9.0 and Modern Hooks 0.7.0. Continuing a V6.4 campaign has not been tested over the long term. Keep a backup of older saves with their corresponding game installation.
 
 ## Highlights
+
+- **V6.5** reorganizes the theater intelligence panel from ten tabs to six. Strongholds show their stance, direction and distance, unavailable actions are grouped by reason, and pending items open with one click. The undead camp's home page is split into two pages with larger text, and a three-step guide appears once per campaign. World map strongholds and the top bar buttons are larger. This version adds three named scale armors for Fallen Heroes, three siege maps, a Rare minimum for random affixes on newly generated named and legendary items, and Reforged 0.10.1. The autopilot also judges waiting, nets and cavalry more carefully. [Chinese changelog](docs/V6.5更新日志.md)
 
 - **V6.4** bakes +2 base fatigue directly into the 11 necromancy spells (removing background gating; Raise Dead Mastery `13 → 12`), unifies outdated text and terminology, rebalances all six elemental statuses and bursts (requiring `>= 4` direct damage to stack; acid shreds `3%` physical resist and `5` armor per stack), converts elemental armor wear to integers, upgrades BBFusion to `Version = 3` (legacy `Version < 3` preserved: weapon `ARM` doubled to `2–4 / 2–6 / 4–10 / 6–16%`, flat `AMMO` `1/2/3/4–5`, `SHD` `2–5/4–8/6–12/9–14`, `FAT` `1/1–2/1–3/2–4`, `ACC` `1–4/2–6/3–8/4–10` without `%`, weapon `DUR` removed), swaps T2 zombie roles (`bloated_corpse` `153` HP, `fallen_hero` `122` HP) and hardcodes all 11 post-discount permanent undead HPs, removes all remaining `Elemental.enabled()` stat/HP/armor/XP/price discounts (`Cultist_Prophet` Stamina restored to `180`, Pandora and Black Pyramid restored to original HP, frontier beasts/gargoyle/Flamewing Boss back to registered values), adds 5 EIMO `eimoVL` patches fixing first-open inventory/shop stutter, and cleans obsolete tests including `g13` / `PlanBSidecar`. [Chinese changelog](docs/V6.4更新日志.md)
 
@@ -53,13 +55,13 @@ Necromancers and the Mentor spend 2 more fatigue on each of the eleven necromanc
 
 Start `bb-launcher-gog.exe` from the game root and select the automatic combat control in battle. All decisions run locally and work offline. `client_release.json` lists the files intended for distribution.
 
-In this source revision, Plan A checks who can still act before deciding to wait. A fighter can let an ally strip armor or surround a target, then attack late in the round. The AI considers the initiative penalty next round, incoming attacks and temporary bonuses that waiting would consume. A fighter with Second Wind can also wait at the end of the queue if the recovered action points make a melee attack possible.
+Since V6.5, Plan A checks who can still act before deciding to wait. A fighter can let an ally strip armor or surround a target, then attack late in the round. The AI considers the initiative penalty next round, incoming attacks and temporary bonuses that waiting would consume. A fighter with Second Wind can also wait at the end of the queue if the recovered action points make a melee attack possible.
 
 Plan A considers head and body armor, resistances and mount protection when judging kills. It reserves action points and fatigue for nets and follow-up spells. The Mentor can summon a blocker against a rider or a rushing giant. Shield bearers can intercept charges aimed at the back line. Archers weigh two quick shots against one aimed shot based on ammunition, accuracy and friendly fire risk. Polearm users check their actual reach after an interrupted move and limit retries. Corpse Explosion only counts enemies on the ground. Automatic binding is off by default and only selects eligible hostile undead. Recalling a friendly minion remains a manual decision.
 
 ### Earlier versions
 
-These notes document previous releases. Use the instructions and values above for V6.4.
+These notes document previous releases. Use the instructions and values above for the current version.
 
 - **Town recruitment**. New recruits now batch skill updates during setup and initial equipment selection. Recruitment multipliers and refresh intervals stay the same.
 - **V5.0 Formation Charges and Impact Damage**. Ground and flying riders can coordinate attacks through the existing Mounted Charge skill. Mounted and independent flyers of size 8 or greater retain their landing tile when a spearwall hits during a dive or grounded charge. They still take reaction damage. Plan B uses the same mass and stance rules.
@@ -87,11 +89,11 @@ These notes document previous releases. Use the instructions and values above fo
 
 ## Downloads & Release Documentation
 
-[Download V6.4, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.4.0).
+[Download V6.5, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.5.0).
 
 - **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
-- **Optional soundtrack** includes 107 tracks. Rename the GitHub download to `亡灵主宰音乐包.zip` and place it intact in the game's `data` folder alongside the 18 V6.4 packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
-- **Changelog.** [Read the Chinese release notes](docs/V6.4更新日志.md) or download the text file. The feedback address is in `亡灵主宰mod反馈地址.txt` in the main archive.
+- **Optional soundtrack** includes 107 tracks. Rename the GitHub download to `亡灵主宰音乐包.zip` and place it intact in the game's `data` folder alongside the 18 main packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.
+- **Changelog.** [Read the Chinese release notes](docs/V6.5更新日志.md) or download the text file. The feedback address is in `亡灵主宰mod反馈地址.txt` in the main archive.
 - **AI Technical Reports (PDF)**: Earlier technical report PDFs remain available in previous GitHub Releases.
 
 ## Repository Layout

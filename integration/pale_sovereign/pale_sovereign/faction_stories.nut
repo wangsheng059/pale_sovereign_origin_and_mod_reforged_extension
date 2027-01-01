@@ -130,7 +130,7 @@ F.storyChoice <- function( v, option )
             if (option==0)
             {
                 if (!this.acceptSignet(v)) return "车队未能出发，没有调拨物资。";
-                r="收下了纹章戒。请在第 "+(d+10)+" 天前击败"+v.TargetName+"，先到「战区军情 → 合同与求援」查看接头消息。";
+                r="收下了纹章戒。请在第 "+(d+10)+" 天前击败"+v.TargetName+"，先到「战区军情 → 合同与比武」查看接头消息。";
             }
             else
             {

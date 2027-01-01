@@ -7,7 +7,7 @@
     var GUIDE = [
         { panel: ".fh-nav", title: "左边选类别", body: "谁要打过来，看「当前威胁」。<br/>想找目标，看「据点与设施」。<br/>走到附近能做什么，看「附近行动」。" },
         { panel: ".fh-mid", title: "中间选一条", body: "<em>橙色标题</em>是急事，先看它。<br/>点过「追踪目标」的条目标着 ◆，<br/>总是排在本页最上面。" },
-        { panel: ".fh-right", title: "右边办理", body: "「地图定位」只移动镜头，不会行军。<br/>灰色按钮还缺条件，多半是离得太远。<br/>鼠标移上去，窗口底部会写明原因。" }
+        { panel: ".fh-right", title: "右边办理", body: "「地图定位」只移动镜头，不会行军。<br/>灰色按钮还缺条件，多半是离得太远，<br/>原因就写在按钮上面。" }
     ];
     var active = null, timer = 0, options = T.createDIV, assets = T.onAssetsInformation, destroy = T.destroyDIV;
     function text(v) {
@@ -95,8 +95,12 @@
         assets.apply(this, arguments);
         if (this.mFHButton && d && d.current) {
             this.mFHButton.toggleClass("display-none", !d.current.FHVisible);
+            var todo = d.current.FHTodo || 0, dot = this.mFHButton.children(".fh-badge");
+            if (!dot.length) dot = $('<div class="fh-badge"/>').appendTo(this.mFHButton);
+            dot.text(todo).toggleClass("display-none", todo <= 0);
             this.mFHButton.toggleClass("fh-alone", !d.current.PaleMountsVisible && !d.current.PaleCampVisible);
-            this.mContainer.toggleClass("pale-slim-bar", window.innerWidth / (parseFloat($("html").css("zoom")) || 1) < 1680);
+            var room = window.innerWidth / (parseFloat($("html").css("zoom")) || 1);
+            this.mContainer.toggleClass("pale-slim-bar", room < 1680).toggleClass("pale-tight-bar", room < 1560);
         }
     };
     T.destroyDIV = function () {
@@ -137,6 +141,11 @@
             closeMenu(u);
             if (el.hasClass("fh-disabled")) { status(u, el.attr("data-why")); return; }
             if (key === "pick") choose(u, +param);
+            else if (key === "sheet") {
+                u.history[u.view].sheet = +param;
+                u.history[u.view].scrollText = 0;
+                drawDetails(u);
+            }
             else if (key === "act") {
                 var cmd = u.selected.cmds[+param];
                 call(u, "act", cmd.id, [u.selected.id, cmd.epoch, cmd.rate]);
@@ -197,7 +206,7 @@
     }
     function openMenu(u, kind) {
         var s = u.history[u.view], el = u.root.find('.fh-pick[data-arg="' + kind + '"]'), was = el.hasClass("fh-open");
-        var names = kind === "group" ? ["全部阵营"].concat(s.groups) : ORDERS, at = kind === "group" ? s.group : s.order, html = "";
+        var names = kind === "group" ? [allOf(u)].concat(s.groups) : ORDERS, at = kind === "group" ? s.group : s.order, html = "";
         closeMenu(u);
         if (was || !el.length) return;
         for (var i = 0; i < names.length; ++i) {
@@ -208,6 +217,7 @@
         $('<div class="fh-menu fh-scroll"/>').html(html).css({ left: el[0].offsetLeft + "px", top: el[0].offsetTop + el[0].offsetHeight + "px" })
             .appendTo(u.root.find(".fh-mid"));
     }
+    function allOf(u) { return u.model.all || "全部类别"; }
     // Reserve the painted glyph width, otherwise the arrow lands on the last character.
     function picker(kind, label) {
         return '<div data-do="menu" data-arg="' + kind + '" class="fh-pick" style="width:' + Math.min(27, wrapLines(label, 99)[0].width * 1.8 + 4.6) + 'rem">' +
@@ -268,6 +278,7 @@
         u.root.find(".fh-frame").css({ transform: "translate(-50%, -50%) scale(" + scale + ")" });
         u.root.find(".fh-dialog").css({ transform: "translate(-50%, -50%) scale(" + scale + ")" });
         u.root.find(".fh-back").text(small && u.detail || u.model.level ? "返回" : u.model.source === "book" ? "返回营地" : "关闭");
+        fitControls(u);
         drawGuide(u);
     }
     function middle(value) {
@@ -278,6 +289,30 @@
         for (i = 0; i < b.steps.length; ++i) html += '<div class="fh-step' + (b.numbered ? " fh-numbered" : "") + '">' + (b.numbered ? "<i>" + (i + 1) + "</i>" : "") + paragraph(b.steps[i], 19) + "</div>";
         return html + '<div data-do="tab" data-arg="' + text(b.page) + '" class="fh-go">' + text(b.button) + "</div>" +
             (b.head ? '<div class="fh-more"><div class="fh-subject">' + text(b.head) + '</div><div class="fh-copy">' + paragraph(b.body, 30) + "</div></div>" : "") + "</div>";
+    }
+    // The facts column is 9.4rem narrower than a plain paragraph.
+    function pairs(list) {
+        for (var i = 0, html = ""; i < list.length; ++i) html += '<div class="fh-pair"><i>' + text(list[i][0]) + "</i>" + paragraph(list[i][1], 14) +
+            (list[i][2] ? "<small>" + paragraph(list[i][2], 16) + "</small>" : "") + "</div>";
+        return html;
+    }
+    // Usable buttons first. The others follow under the one thing they still need.
+    function controls(cmds) {
+        var html = "", why = [], i, k, b;
+        function button(n) {
+            b = cmds[n];
+            return '<div data-do="act" data-arg="' + n + '" data-why="' + text(b.disabled) + '" class="fh-command' + (wrapLines(b.label, 8).length > 1 ? " fh-command-full" : "") +
+                (b.disabled ? " fh-disabled" : b.ask ? " fh-asks" : "") + '">' + text(b.label) + "</div>";
+        }
+        for (i = 0; i < cmds.length; ++i) {
+            if (!cmds[i].disabled) html += button(i);
+            else if (why.indexOf(cmds[i].disabled) < 0) why.push(cmds[i].disabled);
+        }
+        for (k = 0; k < why.length; ++k) {
+            html += '<div class="fh-why">' + paragraph(why[k].replace(/。$/, "") + "：", 21) + "</div>";
+            for (i = 0; i < cmds.length; ++i) if (cmds[i].disabled === why[k]) html += button(i);
+        }
+        return html;
     }
     function choose(u, n) {
         if (!u.list[n]) return;
@@ -293,7 +328,7 @@
             [u.token, u.model.version, "focus", item.id]);
     }
     function drawDetails(u) {
-        var row = u.selected, html = "", i, b, buttons = "", s = u.history[u.view];
+        var row = u.selected, html = "", i, b, buttons = "", s = u.history[u.view], facts, body, art, room;
         if (row) {
             var banner = row.art || u.model.banner;
             if (banner) html = '<div class="fh-art"><img src="' + src(banner) + '"/></div>';
@@ -312,16 +347,23 @@
                 html += '<div class="fh-caption">' + text(b[0]) + '</div><div class="fh-meter">' +
                     '<div class="' + (b[2] ? "fh-red" : "") + '" style="width:' + b[1] + '%"></div></div>';
             }
-            html += '<div class="fh-copy">' + paragraph(row.body || row.sub) + "</div>";
+            facts = row.facts || [];
+            if (row.sheets) {
+                i = row.sheets[s.sheet] ? s.sheet : 0;
+                facts = row.sheets[i][1];
+                html += '<div class="fh-seg">';
+                for (b = 0; b < row.sheets.length; ++b)
+                    html += '<div data-do="sheet" data-arg="' + b + '" class="fh-sheet' + (b === i ? " fh-on" : "") + '">' + text(row.sheets[b][0]) + "</div>";
+                html += "</div>";
+            }
+            html += pairs(facts);
+            body = (row.body || (facts.length ? "" : row.sub)).trim();
+            if (body) html += '<div class="fh-copy' + (facts.length ? " fh-after" : "") + '">' + paragraph(body) + "</div>";
             if (row.commanders) {
                 html += '<div class="fh-board fh-chronicle">' + icon("commander") + '<b>首领战绩</b></div>' +
                     '<div class="fh-copy">' + paragraph(row.commanders.trim()) + '</div>';
             }
-            for (i = 0; i < row.cmds.length; ++i) {
-                b = row.cmds[i];
-                buttons += '<div data-do="act" data-arg="' + i + '" data-why="' + text(b.disabled) +
-                    '" class="fh-command' + (wrapLines(b.label, 8).length > 1 ? " fh-command-full" : "") + (b.disabled ? " fh-disabled" : b.ask ? " fh-asks" : "") + '">' + text(b.label) + "</div>";
-            }
+            buttons = controls(row.cmds);
         } else if (u.model.blank && u.model.blank.head) {
             b = u.model.blank;
             html = '<div class="fh-art"><img src="' + src(b.art) + '"/></div><div class="fh-subject">' + text(b.head) + '</div><div class="fh-copy">' + paragraph(b.body) + "</div>";
@@ -329,11 +371,18 @@
         u.root.find(".fh-details").html(html).scrollTop(s.scrollText || 0);
         u.root.find(".fh-controls").html(buttons).scrollTop(s.scrollCmd || 0);
         u.root.find(".fh-right").toggleClass("fh-no-buttons", buttons === "");
+        fitControls(u);
         fixImages(u.root.find(".fh-right"));
         status(u);
     }
+    // The button block takes what it needs, up to about half of the column.
+    function fitControls(u) {
+        var box = u.root.find(".fh-controls")[0];
+        if (!box || !box.offsetHeight) return;
+        u.root.find(".fh-details").css("bottom", box.parentNode.clientHeight - box.offsetTop + 6 + "px");
+    }
     function renderList(u) {
-        var m = u.model, s = u.history[u.view], i, r, groups = [], html = "", index = -1, kept = [], near = false, soon = false;
+        var m = u.model, s = u.history[u.view], i, r, groups = [], html = "", index = -1, kept = [], near = false, soon = false, mixed = false, sub;
         for (i = 0; i < m.rows.length; ++i) {
             r = m.rows[i];
             if (r.group && groups.indexOf(r.group) === -1) groups.push(r.group);
@@ -342,13 +391,24 @@
             r.pos = i;
         }
         // Offer only the filters that can change this list.
-        if (groups.length < 2) groups = [];
+        for (i = 0; i < m.rows.length; ++i) if (m.rows[i].group !== groups[0]) mixed = true;
+        if (!mixed) groups = [];
+        if (m.filter) {
+            s.group = groups.indexOf(m.filter) + 1;
+            s.order = s.group ? m.order : 0;
+            s.id = "";
+            s.scroll = s.scrollText = 0;
+            m.filter = "";
+        }
         s.groups = groups;
         s.orders = [true, near, soon];
         if (!groups[s.group - 1]) s.group = 0;
         if (!s.orders[s.order]) s.order = 0;
         var sorts = m.rows.length > 1 && (near || soon);
-        for (i = 0; i < m.rows.length; ++i) if (!s.group || m.rows[i].group === groups[s.group - 1]) kept.push(m.rows[i]);
+        for (i = 0; i < m.rows.length; ++i) {
+            r = m.rows[i];
+            if (s.group ? r.group === groups[s.group - 1] : !groups.length || !m.later || r.group !== m.later) kept.push(r);
+        }
         kept.sort(function (a, b) {
             if (a.tagged !== b.tagged) return a.tagged ? -1 : 1;
             if (s.order === 1 && a.away !== b.away) return a.away - b.away;
@@ -356,7 +416,7 @@
             return a.pos - b.pos;
         });
         u.list = kept;
-        u.root.find(".fh-filter").html((groups.length ? picker("group", s.group ? groups[s.group - 1] : "全部阵营") : "") +
+        u.root.find(".fh-filter").html((groups.length ? picker("group", s.group ? groups[s.group - 1] : allOf(u)) : "") +
             (sorts ? picker("sort", ORDERS[s.order]) : "") + "<span>" + kept.length + " 项</span>");
         u.root.find(".fh-mid").toggleClass("fh-plain", !groups.length && !sorts);
         for (i = 0; i < kept.length; ++i) if (kept[i].id === s.id) index = i;
@@ -365,9 +425,10 @@
         if (!u.selected) u.detail = false;
         for (i = 0; i < kept.length; ++i) {
             r = kept[i];
+            sub = (r.rel ? '<em class="fh-rel fh-' + r.rel[0] + '" style="width:' + (wrapLines(r.rel[1], 99)[0].width + 0.9) + 'em">' + text(r.rel[1]) + "</em>" : "") + paragraph(r.sub, r.rel ? 99 : 22) + (r.flag ? '<em class="fh-flag">' + text(r.flag) + "</em>" : "");
             html += '<div data-do="pick" data-arg="' + i + '" class="fh-row' + (i === index ? " fh-on" : "") +
                 (r.highlight ? " fh-hot" : "") + '">' + icon(r.icon) + '<div class="fh-summary"><b>' + (r.tagged ? "◆ " : "") +
-                paragraph(r.label, r.tagged ? 17 : 19) + "</b><span>" + paragraph(r.sub, 22) + "</span></div></div>";
+                paragraph(r.label, r.tagged ? 17 : 19) + "</b><span>" + sub + "</span></div></div>";
         }
         u.root.find(".fh-list").html(html || (m.blank ? blankPage(m.blank) : '<div class="fh-blank">' + text(m.empty) + "</div>")).scrollTop(s.scroll || 0);
         drawDetails(u);
@@ -386,15 +447,15 @@
         u.model = m;
         if (prev && prev.version === m.version && (m.ask || prev.ask)) { prompt(u); resize(u); return; }
         u.view = m.page + "/" + m.level + "/" + (m.context || "");
-        if (!u.history[u.view]) u.history[u.view] = { id: m.focus, order: 0, group: 0, groups: [], detail: false };
+        if (!u.history[u.view]) u.history[u.view] = { id: m.focus, order: 0, group: 0, groups: [], sheet: 0, detail: false };
         if (old !== u.view) u.detail = u.history[u.view].detail;
         if (m.focus) u.history[u.view].id = m.focus;
         u.root.find(".fh-day").text("第 " + m.day + " 天");
         u.root.find(".fh-title").text(m.title ? "战区军情　／　" + m.title : "战区军情");
-        u.root.find(".fh-total").text("待办 " + m.todo + "　　" + m.cash + " 克朗");
+        u.root.find(".fh-total").html((m.todo ? '<div data-do="todo" class="fh-todo"><b>待办</b><i>' + m.todo + "</i></div>" : "待办 0　　") + text(m.cash) + " 克朗");
         for (i = 0; i < m.tabs.length; ++i) {
             tab = m.tabs[i];
-            menu += '<div data-do="tab" data-arg="' + text(tab[0]) + '" class="fh-tab' + (tab[0] === m.page ? " fh-on" : "") +
+            menu += '<div data-do="tab" data-arg="' + text(tab[0]) + '" class="fh-tab' + (tab[0] === m.tab ? " fh-on" : "") +
                 '">' + icon(tab[2]) + "<span>" + text(tab[1]) + "</span></div>";
         }
         u.root.find(".fh-nav").html(menu + '<div class="fh-key">' + text(m.keyHelp) + "</div>");

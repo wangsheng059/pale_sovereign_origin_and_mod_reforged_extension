@@ -496,9 +496,9 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 ["full_stash_northTrade", "northTrade", "北地换物场", campId, ""],
                 ["full_stash_northCraft", "northCraft", "北地剥制师", campId, ""],
                 ["full_stash_tribal", "tribal", "部落往来", tribe.UID, ""],
-                ["long_jobs", "jobs", "合同与求援", "", ""],
+                ["long_jobs", "jobs", "合同与比武", "", ""],
                 ["long_sites", "sites", "据点与设施", "", ""],
-                ["long_allies", "allies", "占领与随军", "", ""],
+                ["long_allies", "allies", "领地与盟约", "", ""],
                 ["long_footLineup", "footLineup", "徒步应战", campId, ""],
                 ["a6_facilities", "facilities", "附属设施", chief.UID, ""],
                 ["c2_northBlood", "northBlood", "血盟荣典", campId, ""],
@@ -629,7 +629,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     }
                     else if (tag == "long_footLineup")
                     {
-                        if (F.Window == null && !F.openPanel(null, "front")) throw "reopen panel for footLineup";
+                        if (F.Window == null && !F.openPanel(null,"sites")) throw "reopen panel for footLineup";
                         F.Window.Picks.clear();
                         F.Window.Form = "pit";
                     }
@@ -652,14 +652,14 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         refitSeedItems.push(ing); refitSeedItems.push(axe);
                     }
 
-                    if (F.Window == null && !F.openPanel(null, "front")) throw "open panel " + tag;
+                    if (F.Window == null && !F.openPanel(null,"sites")) throw "open panel " + tag;
                     if (!F.windowPage(view, row[2], row[3], row[4], false)) throw "windowPage failed " + tag;
                     local m = F.displayWindow();
                     c.ok(m.rows.len() > 0, "squirrel rows populated " + tag);
                     if (tag == "a6_facilities")
                     {
                         local sawReward = false;
-                        foreach (r in m.rows) if ("body" in r && r.body.find("拆毁回报") != null) sawReward = true;
+                        foreach (r in m.rows) if ("sheets" in r && r.sheets[1][0] == "拆毁回报" && r.sheets[1][1].len() > 0) sawReward = true;
                         c.ok(sawReward, "A6 facilities rows render demolish reward preview");
                     }
                     if (tag == "c2_northBlood") c.eq(m.rows.len(), 4, "C2 northBlood renders 2 aid squads + 2 arena modes");
@@ -821,7 +821,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                         tipStage = 1;
                         ::Time.scheduleEvent(::TimeUnit.Real, 1200, function(_)
                         {
-                            c.ok(F.openPanel(null, "front"), "open intel panel hides world tooltip");
+                            c.ok(F.openPanel(null,"sites"), "open intel panel hides world tooltip");
                             F.uiPush("fhWorldTipProbe", { mode = "check", tag = "world_tip_during_intel" });
                         }, null);
                     }

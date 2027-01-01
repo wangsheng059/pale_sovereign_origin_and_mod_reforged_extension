@@ -471,7 +471,7 @@ class ClientReleaseTests(unittest.TestCase):
     def test_real_client_release_policy_targets_v61_pure_client(self):
         manifest = json.loads((self.build.ROOT / "manifest.json").read_text(encoding="utf-8"))
         policy = self.build.client_policy(manifest, self.build.ROOT)
-        self.assertEqual(policy["archive_name"], "V6.4_重铸扩展_亡灵主宰_需启动器.zip")
+        self.assertEqual(policy["archive_name"], "V6.5_重铸扩展_亡灵主宰_需启动器.zip")
         self.assertEqual(len(policy["files"]), 22)
         self.assertIn("必读说明.txt", policy["files"])
         self.assertNotIn("Readme.txt", policy["files"])
@@ -574,7 +574,7 @@ class ClientReleaseTests(unittest.TestCase):
                 ]):
             self.build.main()
 
-        archive_path = self.out_dir / "V6.4_重铸扩展_亡灵主宰_需启动器.zip"
+        archive_path = self.out_dir / "V6.5_重铸扩展_亡灵主宰_需启动器.zip"
         readme_out = self.out_dir / "必读说明.txt"
         self.assertTrue(archive_path.is_file())
         self.assertTrue(readme_out.is_file())
@@ -600,7 +600,7 @@ class ClientReleaseTests(unittest.TestCase):
             dist_dir=self.dist, out_dir=out_preferred, tree=self.tree, game_root=self.game_root
         )
         self.assertEqual((out_preferred / "必读说明.txt").read_bytes(), preferred_bytes)
-        with ZipFile(out_preferred / "V6.4_重铸扩展_亡灵主宰_需启动器.zip") as zf:
+        with ZipFile(out_preferred / "V6.5_重铸扩展_亡灵主宰_需启动器.zip") as zf:
             self.assertEqual(zf.read("必读说明.txt"), preferred_bytes)
 
         # Removing legacy Readme.txt continues to read 必读说明.txt cleanly.

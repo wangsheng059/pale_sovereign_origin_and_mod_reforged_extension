@@ -75,7 +75,7 @@ F.uiPit <- function(m,h,p)
         "选 1–3 名战士徒步连战两轮。两轮全胜获得重兵、黑铁、克朗、威慑 +20，普通巡逻避让 12 天。"+warning,"champions",this.travelDist(site),p.End);
     r.art="ui/events/pale/fh_pit_envoy.jpg";r.highlight=true;
     this.uiLocate(r,site.getTile());
-    this.uiButton(r,"让最强的出来",@() F.footSelector(site,"pit"),"",range?"":"请先靠近血斗坑。");
+    this.uiButton(r,"让最强的出来",@() F.footSelector(site,"pit"),"",range?"":"走到血斗坑 "+p.Radius+" 格内才能用");
     if (!range) return;
     if (S.isActive() || this.signed())
     {
@@ -101,7 +101,7 @@ F.uiTribeGuide <- function(m,h,g,other)
 F.uiGuideOffers <- function(m,h,row)
 {
     if (!this.signed() || !this.on("OrcHub")) return;
-    row.body+="\n驱虎吞狼　侦察这座巨垒或它的巡军后，可直接在军情中改道。";
+    row.body+="\n驱虎吞狼　侦察这座巨垒或它的巡军后，可以直接在这里改道。";
     local count=0, scout=false;
     foreach (g in this.D.Parties)
     {
@@ -123,36 +123,44 @@ F.uiGuideOffers <- function(m,h,row)
             row.body+="\n情报有效，暂无可调动的在途巡军或有效目标。";
     }
 };
-F.tribalPanel <- function(m,key)
+F.uiTribe <- function(m,k)
+{
+    local a=this.tribeLedger(k), score=this.intimidation(k), d=this.D.Day, mood=this.tribeMood(score);
+    local row=this.uiLine(m,"tribe."+k,this.SideNames[k],"威慑 "+score+" · "+mood,
+        "威慑档位\n20　难缠的敌人：战意略微受压\n40　值得挑战的对手：首回合压制弱兵\n60　令人畏惧的强者：开放营外交换\n80　绿皮口中的屠夫：战前压制决心，军阀可能挑战\n100　部落梦魇：一次专属挑战或索取贡品\n\n原版兽人小部落是无主散部，不计三部威慑。",
+        "capital_"+k,9999,a.Last+10,"敌对");
+    row.rel=["foe","敌对"];
+    row.art=this.frontArt(k);
+    row.facts=[["威慑",score+" / 100，"+mood,"最近变化　"+a.LastChange],["下次衰减","第 "+(a.Last+10)+" 天，威慑 −3",""],
+        ["巡逻避让",a.Avoid>d?"到第 "+a.Avoid+" 天":"没有","只对普通巡逻队有效，附近敌军仍会攻击"],
+        ["营外交换",a.Trade>d?"第 "+a.Trade+" 天恢复":score<60?"需要威慑 60":"可以向使者问价",""],
+        ["军阀挑战",a.Challenge>d?"第 "+a.Challenge+" 天以后":"威慑 80 以上可能发生",""]];
+    return row;
+};
+// Offers that reach the company away from the tribe's own page.
+F.uiTribeTalk <- function(m,h,row)
 {
     local z=this.frontierState();
-    foreach (k in this.Tribes)
+    if ("Pit" in z && z.Pit!=null) this.uiPit(m,h,z.Pit);
+    this.uiGuideOffers(m,h,row);
+};
+F.tribalPanel <- function(m,k)
+{
+    if (this.Tribes.find(k)==null) return;
+    local h=this.getHub(k), a=this.tribeLedger(k), row=this.uiTribe(m,k);
+    if (h==null) return;
+    if (this.site(h)!=null && this.uiKnown(h)) this.uiLocate(row,this.site(h).getTile());
+    this.uiTribeTalk(m,h,row);
+    if (!this.tribalAudience(h)) return;
+    if (a.Choice=="pending" || a.Choice=="tribute")
     {
-        if (key!="" && key!=k) continue;
-        local h=this.getHub(k), a=this.tribeLedger(k), score=this.intimidation(k), available=this.tribalAudience(h);
-        local row=this.uiLine(m,"tribe."+k,this.SideNames[k]+" · 敌对",score+" / 100 · "+this.tribeMood(score),
-            "最近变化　"+a.LastChange+"\n下次衰减　第 "+(a.Last+10)+" 天，威慑 −3\n普通巡逻避让　"+(a.Avoid>this.D.Day?"至第 "+a.Avoid+" 天":"无")+
-            "\n营外交换　"+(a.Trade>this.D.Day?"第 "+a.Trade+" 天恢复":score<60?"需威慑 60":"可向使者问价")+
-            "\n军阀挑战　"+(a.Challenge>this.D.Day?"第 "+a.Challenge+" 天后可再次发生":"威慑 80 以上可能发生")+
-            "\n威慑档位　20 难缠的敌人（战意略抑）｜40 值得挑战的对手（首回合弱兵压制）｜60 令人畏惧的强者（开放营外交换）｜80 绿皮口中的屠夫（战前决心压制与军阀挑战）｜100 部落梦魇（一次性专属挑战或索取部落贡品包）。"+
-            "\n原版兽人小部落为无主散部，不计三部威慑；威慑不会使部落结盟，附近敌军仍会攻击。","capital_"+k,9999,a.Last+10,"兽人部落");
-        row.art=this.frontArt(k);
-        if (h==null) continue;
-        if (key=="") this.uiLink(row,"部落往来","tribal",h.UID,h);
-        if (this.site(h)!=null && this.uiKnown(h)) this.uiLocate(row,this.site(h).getTile());
-        if ("Pit" in z && z.Pit!=null) this.uiPit(m,h,z.Pit);
-        this.uiGuideOffers(m,h,row);
-        if (key=="" || !available) continue;
-        if (a.Choice=="pending" || a.Choice=="tribute")
-        {
-            local packBrief=this.tribalTributeBrief(k);
-            local r=this.uiLine(m,"first."+k,"部落梦魇","本战役仅此一次","专属挑战和索取贡品只能选一项。挑战落败也会消耗这次机会。\n本部落贡品包："+packBrief+"。","champions");
-            if (a.Choice=="pending") this.uiButton(r,"专属挑战",@() F.footSelector(F.site(h),"tribute"));
-            this.uiButton(r,"索取贡品",@() F.tribalTribute(h),"确认后锁定本部落高阶物资包："+packBrief+"。\n行囊满仓时自动暂存待领，绝不遗失。","",h);
-        }
-        foreach (it in this.tribalItems(h)) this.uiTribeOffer(m,h,it);
-        if (!S.isActive()) continue;
-        foreach (it in this.tribalCoffins(k)) this.uiReturnWarlord(m,h,it);
+        local packBrief=this.tribalTributeBrief(k);
+        local r=this.uiLine(m,"first."+k,"部落梦魇","本战役仅此一次","专属挑战和索取贡品只能选一项。挑战落败也会消耗这次机会。\n本部落贡品包："+packBrief+"。","champions");
+        if (a.Choice=="pending") this.uiButton(r,"专属挑战",@() F.footSelector(F.site(h),"tribute"));
+        this.uiButton(r,"索取贡品",@() F.tribalTribute(h),"确认后锁定本部落高阶物资包："+packBrief+"。\n行囊满仓时自动暂存待领，绝不遗失。","",h);
     }
+    foreach (it in this.tribalItems(h)) this.uiTribeOffer(m,h,it);
+    if (!S.isActive()) return;
+    foreach (it in this.tribalCoffins(k)) this.uiReturnWarlord(m,h,it);
 };
 B.tribal <- function(m,w) { F.tribalPanel(m,w.Object); };

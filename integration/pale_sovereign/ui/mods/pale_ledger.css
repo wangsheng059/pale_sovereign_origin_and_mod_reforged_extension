@@ -623,8 +623,9 @@
 .pl-group
 {
     position: absolute;
+    top: 6.1rem;
+    bottom: 0;
     width: 38.2rem;
-    height: 30.1rem;
     padding: 1.0rem 1.1rem;
 }
 
@@ -636,25 +637,11 @@
 .pl-group.is-0
 {
     left: 0;
-    top: 0;
 }
 
 .pl-group.is-1
 {
     right: 0;
-    top: 0;
-}
-
-.pl-group.is-2
-{
-    left: 0;
-    bottom: 0;
-}
-
-.pl-group.is-3
-{
-    right: 0;
-    bottom: 0;
 }
 
 .pl-item
@@ -781,46 +768,6 @@
 .pl-cost.is-short
 {
     color: #f0887a;
-}
-
-.pl-group.is-dense .pl-item
-{
-    height: 3.95rem;
-    margin-bottom: 0.2rem;
-}
-
-.pl-group.is-dense .pl-item img
-{
-    top: 0.35rem;
-    width: 3.2rem;
-    height: 3.2rem;
-}
-
-.pl-group.is-dense .pl-item > b
-{
-    top: 0.12rem;
-    font-size: 1.5rem;
-}
-
-.pl-group.is-dense .pl-item > span
-{
-    top: 1.98rem;
-}
-
-.pl-group.is-dense .pl-cost
-{
-    top: 0.8rem;
-}
-
-.pl-group.is-dense .pl-item .pl-cost img
-{
-    width: 2.2rem;
-    height: 2.2rem;
-}
-
-.pl-group.is-dense .pl-n
-{
-    top: 0.6rem;
 }
 
 .pl-tabs
@@ -2384,48 +2331,6 @@
     100% { opacity: 0; }
 }
 
-/* 一组有 7 条时：说明挪到名称右边，一条只占一行 */
-.pl-group.is-tight .pl-item
-{
-    height: 3.4rem;
-    margin-bottom: 0.15rem;
-}
-
-.pl-group.is-tight .pl-item img
-{
-    top: 0.3rem;
-    width: 2.8rem;
-    height: 2.8rem;
-}
-
-.pl-group.is-tight .pl-item > b
-{
-    top: 0.65rem;
-    font-size: 1.5rem;
-}
-
-.pl-group.is-tight .pl-item > span
-{
-    left: 12.4rem;
-    top: 0.85rem;
-}
-
-.pl-group.is-tight .pl-cost
-{
-    top: 0.5rem;
-}
-
-.pl-group.is-tight .pl-item .pl-cost img
-{
-    width: 2.2rem;
-    height: 2.2rem;
-}
-
-.pl-group.is-tight .pl-n
-{
-    top: 0.3rem;
-}
-
 /* Camp intake uses the site's parchment list and the existing back button. */
 .pl-intake .pl-site b,
 .pl-intake .pl-site span {
@@ -2457,6 +2362,41 @@
 .pl-tip.is-rich p { position: relative; margin: 0.3rem 0 0; padding-left: 5rem; font-size: 1.56rem; line-height: 2.35rem; color: #ece0c4; }
 .pl-tip.is-rich p i { position: absolute; left: 0; font-style: normal; color: #c9ad74; }
 .pf-ri[data-tip]:hover { box-shadow: 0 0 0 0.15rem #6fc9ba; }
+
+/* After the oath the camp has two pages, each group with a full column and larger type. */
+.pl-pages { position: absolute; left: 0; right: 0; top: 0; height: 4.8rem; }
+.pl-page {
+    position: absolute; left: 0; top: 0; width: 38.2rem; height: 4.8rem; line-height: 4.5rem; text-align: center; font-size: 1.95rem; font-weight: bold; color: #b9a888; cursor: pointer;
+    text-shadow: 0 0.15rem 0.3rem #000; background: url("coui://gfx/ui/skin/button_04_inactive.png") center / 100% 100% no-repeat;
+}
+.pl-page + .pl-page { left: auto; right: 0; }
+.pl-page.is-on { color: #ffe7a8; background-image: url("coui://gfx/ui/skin/button_04_default.png"); }
+.pl-page:hover { color: #fff3c8; background-image: url("coui://gfx/ui/skin/button_04_hovered.png"); }
+.pl-page > em {
+    position: absolute; right: 2.4rem; top: 1.1rem; min-width: 2.5rem; height: 2.5rem; line-height: 2.5rem; padding: 0 0.4rem; border-radius: 1.3rem;
+    font-size: 1.5rem; font-style: normal; color: #08201d; text-shadow: none; background: radial-gradient(circle at 40% 30%, #c6fff3, #4dc0ae);
+}
+.pl-group .pl-h { font-size: 2rem; }
+.pl-group .pl-h small { font-size: 1.55rem; }
+.pl-group .pl-item { height: 6.6rem; margin-bottom: 0.45rem; }
+.pl-group .pl-item img { left: 0.9rem; top: 0.9rem; width: 4.8rem; height: 4.8rem; }
+.pl-group .pl-item > b { left: 6.9rem; top: 0.75rem; font-size: 1.85rem; line-height: 2.6rem; }
+.pl-group .pl-item > span { left: 6.9rem; top: 3.5rem; font-size: 1.55rem; line-height: 2.3rem; color: #c3b596; }
+.pl-group .pl-item.is-off > span { color: #e0a688; }
+.pl-group .pl-n { top: 1.9rem; }
+.pl-group .pl-cost { top: 2.1rem; font-size: 1.6rem; }
+.pl-group .pl-item .pl-cost img { left: auto; top: auto; width: 2.4rem; height: 2.4rem; }
+.pl-group.is-many .pl-item { height: 5.6rem; margin-bottom: 0.3rem; }
+.pl-group.is-many .pl-item img { top: 0.6rem; width: 4.4rem; height: 4.4rem; }
+.pl-group.is-many .pl-item .pl-cost img { width: 2.4rem; height: 2.4rem; }
+.pl-group.is-many .pl-item > b { top: 0.35rem; }
+.pl-group.is-many .pl-item > span { top: 2.95rem; }
+.pl-group.is-many .pl-n, .pl-group.is-many .pl-cost { top: 1.45rem; }
+.pl-left.is-home .pl-todo { height: 5.9rem; }
+.pl-left.is-home .pl-todo img { top: 0.9rem; width: 4rem; height: 4rem; }
+.pl-left.is-home .pl-todo b { margin: 0.55rem 0 0 5.2rem; font-size: 1.68rem; line-height: 2.4rem; }
+.pl-left.is-home .pl-todo span { margin-left: 5.2rem; font-size: 1.5rem; line-height: 2.2rem; color: #b9ab8d; }
+.pl-left.is-home .pl-go { top: 1.3rem; font-size: 1.5rem; }
 
 /* Before the oath the ledger opens with the two routes and only what can be done now. */
 .pl-routes, .pl-now, .pl-later { position: absolute; left: 0; right: 0; }

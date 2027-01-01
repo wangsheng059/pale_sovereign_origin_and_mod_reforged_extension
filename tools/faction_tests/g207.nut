@@ -35,7 +35,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
             }
             local function ui(page,r)
             {
-                if (F.Window==null && !F.openPanel(null,"front")) throw "open";
+                if (F.Window==null && !F.openPanel(null,"sites")) throw "open";
                 F.windowPage(page,page,"","",false);
                 local model=F.displayWindow();
                 foreach(row in model.rows)

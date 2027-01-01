@@ -7,9 +7,10 @@ F.WindowDeferred <- null;
 F.WindowFeed <- [];
 F.WindowTabs <- [
     ["news","当前威胁","threat"],["sites","据点与设施","sites"],["units","运输与军队","supply"],
-    ["front","北境与冥界","mammoth_bones"],["jobs","合同与求援","contracts"],["local","附近行动","nearby"],["allies","占领与随军","available"],
-    ["order","王庭议事厅","capital_court"],["games","比武与御苑","champions"],["history","战报与回执","pending"]
+    ["jobs","合同与比武","contracts"],["local","附近行动","nearby"],["allies","领地与盟约","available"]
 ];
+// Linked pages that can also be opened directly, with the tab they belong to.
+F.WindowLinked <- { order=["王庭议事厅","allies"], directive=["王庭密令","jobs"], facilities=["附属设施","sites"], tribal=["部落往来","sites"], northCamp=["营地服务","sites"] };
 F.WindowBuilders <- {};
 F.windowReady <- function()
 {
@@ -96,18 +97,39 @@ F.windowPage <- function( page, label, object="", focus="", back=true )
 F.tabLabel <- function( name )
 {
     foreach (item in this.WindowTabs) if (name==item[0]) return item[1];
-    return "战区军情";
+    return name in this.WindowLinked?this.WindowLinked[name][0]:"战区军情";
+};
+// A child page keeps the tab it was opened from lit.
+F.tabOf <- function( w )
+{
+    local trail=[w.Page];
+    for (local i=w.Stack.len()-1;i>=0;--i) trail.push(w.Stack[i][0]);
+    foreach (page in trail)
+    {
+        foreach (item in this.WindowTabs) if (page==item[0]) return page;
+        if (page in this.WindowLinked) return this.WindowLinked[page][1];
+    }
+    return "";
+};
+F.todoCount <- function()
+{
+    local count=0;
+    foreach (n in this.D.News) if (n.Until>=this.D.Day && (n.Key=="warning" || n.Key=="distress")) ++count;
+    return count;
+};
+// The court council is open to the player, apart from a court that has become a necropolis.
+F.courtOpen <- function()
+{
+    local h=this.getHub("court"), c=this.D.Court;
+    if (h==null || h.Destroyed || h.Route=="necropolis" || !this.on("GoblinPaleDiplomacy")) return false;
+    return this.signed() || "Invited" in c && c.Invited || this.canRequestAudience();
 };
 F.uiTabs <- function()
 {
     local out=[];
     foreach (tab in this.WindowTabs)
     {
-        if (tab[0]=="order" && !this.signed() && !this.canRequestAudience() && !(this.on("GoblinPaleDiplomacy") && "Invited" in this.D.Court && this.D.Court.Invited)
-            && (this.getHub("court")==null || this.getHub("court").Route!="necropolis")) continue;
-        if (tab[0]=="front" && !this.on("BarbarianHub") && !this.on("OrcHub") && !this.on("UndeadHub")) continue;
-        if (tab[0]=="games" && !this.on("NobleCitadels") && !this.on("SouthernCities")) continue;
-        if (tab[0]=="allies" && !S.isActive() && C.getOwnedSettlements().len()==0) continue;
+        if (tab[0]=="allies" && !S.isActive() && C.getOwnedSettlements().len()==0 && !this.courtOpen()) continue;
         out.push(tab);
     }
     return out;
@@ -123,7 +145,7 @@ F.openPanel <- function( site=null, mode="news", source="", anchor="" )
     if (!(page in this.WindowBuilders)) return false;
     ::Tooltip.hide();
     local w={ Token=++this.WindowNumber, Version=0, Seq=0, Ops={}, Page="", Label="", Object="", Focus="", Stack=[], Prompt=null,
-        Receipt="", Ledger=ledger, Source=source, Tabbed=false, Guide=false, Locked=false, Paused=false, Busy=false, Picks=[], Form="", Temp=null, Model=null };
+        Receipt="", Ledger=ledger, Source=source, Tabbed=false, Guide=false, Locked=false, Paused=false, Busy=false, Picks=[], Form="", Filter="", Temp=null, Model=null };
     this.Window=w;
     this.windowPage(page,this.tabLabel(page),h==null?anchor:h.UID,anchor,false);
     if (!ledger)
@@ -154,7 +176,9 @@ F.openDirective <- function( job, v )
 F.uiLine <- function( model, id, name, note="", desc="", icon="", distance=9999, day=99999, side="" )
 {
     local row={ id=id.tostring(), label=name, sub=note, body=desc, icon=icon==""?"unknown":icon, away=distance, due=day, group=side,
-        cmds=[], bars=[], face="", highlight=false, tagged=this.milPage().Follow==id.tostring(), art="" };
+        cmds=[], bars=[], face="", highlight=false, tagged=this.milPage().Follow==id.tostring(), art="",
+        // facts: [label, value, note]. rel: [colour, tag] in front of the summary. flag: orange words behind it.
+        facts=[], rel=null, flag="" };
     model.rows.push(row);
     return row;
 };
@@ -219,6 +243,31 @@ F.uiKnown <- function( h )
     local s=this.site(h);
     return s!=null && (s.isDiscovered() || this.uiVisible(s) || h.Kind=="court" && this.signed());
 };
+// Direction from the company first, then the distance: 东北 37 格.
+F.uiBearing <- function( tile )
+{
+    local feet=::World.State.getPlayer().getTile(), n=feet.getDistanceTo(tile);
+    if (n==0) return "就在脚下";
+    local turn=::atan2(tile.Pos.Y-feet.Pos.Y,tile.Pos.X-feet.Pos.X)/0.7853982;
+    local dir=S.ledgerDirections[::Math.floor(turn+8.5).tointeger()%8];
+    return dir+(dir.len()<4?"面 ":" ")+n+" 格";
+};
+F.uiWhere <- function( dest )
+{
+    return dest==null || ::MSU.isNull(dest)?"位置不明":this.uiBearing(dest.getTile());
+};
+// "label|value|note" lines become rows of a detail sheet.
+F.uiFacts <- function( text )
+{
+    local out=[];
+    foreach (line in ::split(text,"\n"))
+    {
+        local part=::split(line,"|");
+        out.push([part[0],part[1],part.len()>2?part[2]:""]);
+    }
+    return out;
+};
+F.uiLeft <- @( day ) day<=this.D.Day?"就在今天":"还剩 "+(day-this.D.Day)+" 天";
 F.uiWhen <- function( day )
 {
     return day<=this.D.Day?"现在":"第 "+day+" 天（还剩 "+(day-this.D.Day)+" 天）";
@@ -236,13 +285,13 @@ F.displayWindow <- function()
     w.Ops.clear();
     w.Seq=0;
     w.Prompt=null;
-    local count=0;
-    foreach (n in this.D.News) if (n.Until>=this.D.Day && (n.Key=="warning" || n.Key=="distress")) ++count;
-    local m={ token=w.Token, version=w.Version, day=this.D.Day, page=w.Page, context=w.Object, title=w.Label, focus=w.Focus, level=w.Stack.len(),
-        tabs=this.uiTabs(), rows=[], cash=::World.Assets.getMoney(), banner=this.uiArt("intel"), todo=count, status=w.Receipt,
+    // all: caption of the unfiltered list. later: group left out of it until chosen. filter: group to show now.
+    local m={ tab=this.tabOf(w), all="", later="", order=0, filter=w.Filter, token=w.Token, version=w.Version, day=this.D.Day, page=w.Page, context=w.Object, title=w.Label, focus=w.Focus, level=w.Stack.len(),
+        tabs=this.uiTabs(), rows=[], cash=::World.Assets.getMoney(), banner=this.uiArt("intel"), todo=this.todoCount(), status=w.Receipt,
         source=w.Source, hint="", empty="这一栏暂时没有新的情报。", ask=null, guide=w.Guide, keyHelp=this.uiKey("open_faction_intel") };
     w.Receipt="";
     w.Guide=false;
+    w.Filter="";
     this.WindowBuilders[w.Page](m,w);
     w.Model=m;
     return m;
@@ -313,6 +362,14 @@ F.windowInput <- function( a )
         if (key=="help" && w.Page!="help")
         {
             this.windowPage("help","操作帮助");
+            return this.displayWindow();
+        }
+        if (key=="todo")
+        {
+            w.Stack.clear();
+            w.Tabbed=true;
+            w.Filter=this.NewsGroups.todo;
+            this.windowPage("news",this.tabLabel("news"),"","",false);
             return this.displayWindow();
         }
         if (key=="tab")
@@ -431,7 +488,11 @@ S.Mod.hook("scripts/ui/global/data_helper",function(q)
     q.convertAssetsInformationToUIData = @(__original) function()
     {
         local data=__original();
-        if (data!=null) data.FHVisible <- F.windowReady();
+        if (data!=null)
+        {
+            data.FHVisible <- F.windowReady();
+            data.FHTodo <- data.FHVisible?F.todoCount():0;
+        }
         return data;
     };
 });

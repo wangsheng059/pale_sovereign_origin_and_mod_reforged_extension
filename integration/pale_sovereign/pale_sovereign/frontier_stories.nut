@@ -106,7 +106,7 @@ F.frontStoryResolve <- function(id,choice)
             local dest=this.frontTarget(this.getHub(c.Source),"north");
             if (dest==null) return false;
             c.OilReserve <- { Site=dest.getID(), Until=this.D.Day+3, Used=false };
-            this.notice("已与炼金商约定预留护送至第 "+c.OilReserve.Until+" 天。清空当前合同后，可在「战区军情 → 合同与求援 / 北境与冥界」接取《焦毛与火油的价码》护送至"+dest.getName()+"。",id);
+            this.notice("已与炼金商约定预留护送至第 "+c.OilReserve.Until+" 天。清空当前合同后，可在「战区军情 → 合同与比武」接取《焦毛与火油的价码》护送至"+dest.getName()+"。",id);
         }
         else
         {

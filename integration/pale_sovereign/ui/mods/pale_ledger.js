@@ -196,7 +196,7 @@
         var h = home.hero, souls = "";
         for (i = 0; i < Math.min(4, h.souls.length); ++i) souls += '<img src="' + Path.GFX + h.souls[i].icon + '" data-tip="' + esc(h.souls[i].name) + '"/>';
         for (i = 0; i < Math.min(4 - Math.min(4, h.souls.length), h.slots); ++i) souls += '<i data-tip="还能再吞一条魂"></i>';
-        html += '<div class="pl-left"><div class="pl-pic">' + pic("ui/events/pale/camp.jpg") + "<p>" + esc(home.story) + "</p></div>" +
+        html += '<div class="pl-left' + (home.start ? "" : " is-home") + '"><div class="pl-pic">' + pic("ui/events/pale/camp.jpg") + "<p>" + esc(home.story) + "</p></div>" +
             '<div class="pl-box pl-hero"><div class="pl-h">' + esc(h.title) + "<small>" + esc(h.note) + "</small></div>" + pic(h.icon, "pl-face") +
             "<b>" + esc(h.name) + "</b><s>" + esc(h.sub) + '</s><div class="pl-souls">' + souls + '</div><div class="pl-bar"><u style="width:' + h.pct + '%"></u></div></div>' +
             '<div class="pl-box pl-tasks"><div class="pl-h">今夜要务<small>' + (home.todo > 0 ? home.todo + " 件待办" : "没有急事") + '</small></div><div class="pl-scroll">';
@@ -207,9 +207,9 @@
         }
         if (home.tasks.length === 0) html += '<div class="pl-none">营地里一切安静，亡灵们站在各自的位置上。</div>';
         html += '</div></div></div><div class="pl-right">';
-        function entry(it, g) {
+        function entry(it) {
             var off = it.off !== "";
-            return '<div class="pl-item' + (off ? " is-off" : "") + '" data-g="' + g + '"' + act(it) + ">" + pic(it.icon) + "<b>" + esc(it.name) + "</b><span>" + esc(off ? it.off : it.sub) + "</span>" +
+            return '<div class="pl-item' + (off ? " is-off" : "") + '"' + act(it) + ">" + pic(it.icon) + "<b>" + esc(it.name) + "</b><span>" + esc(off ? it.off : it.sub) + "</span>" +
                 (off ? "" : it.badge > 0 ? '<div class="pl-n">' + it.badge + "</div>" : it.cost ? '<div class="pl-cost' + (it.short ? " is-short" : "") + '">' + esc(it.cost) + pic(it.costIcon) + "</div>" : "") + "</div>";
         }
         var start = home.start, r;
@@ -220,15 +220,28 @@
                 html += '<div class="pl-item pl-card is-' + i + '"' + act(r) + "><i>" + pic(r.art) + "</i><b>" + esc(r.name) + "</b><p>" + esc(r.lines[0]) + "<br/>" + esc(r.lines[1]) + "</p></div>";
             }
             html += '<div class="pl-act is-main"' + act(start.routes[0]) + '>对比两条路线</div></div><div class="pl-box pl-now"><div class="pl-h">现在能办</div><div class="pl-scroll">';
-            for (i = 0; i < start.now.length; ++i) html += entry(start.now[i], 0);
+            for (i = 0; i < start.now.length; ++i) html += entry(start.now[i]);
             html += '</div></div><div class="pl-box pl-later"><div class="pl-h">以后开放<small>' + start.locked + " 项</small></div>";
             for (i = 0; i < start.later.length; ++i) html += "<p><i>" + esc(start.later[i].when) + "</i>" + esc(start.later[i].what) + "</p>";
             html += "</div>";
-        } else for (i = 0; i < home.groups.length; ++i) {
-            var g = home.groups[i];
-            html += '<div class="pl-group is-' + i + (g.items.length > 6 ? " is-tight" : g.items.length > 5 ? " is-dense" : "") + '"><div class="pl-h">' + esc(spaced(g.name)) + "<small>" + esc(g.note) + "</small></div>";
-            for (k = 0; k < g.items.length; ++k) html += entry(g.items[k], i);
-            html += "</div>";
+        } else {
+            // 立誓后分两页，每页左右各一组；页签上的数字是该页条目角标之和
+            var tabs = "", cols = "";
+            for (i = 0; i < home.groups.length; i += 2) {
+                var count = 0, names = [];
+                for (r = i; r < i + 2 && r < home.groups.length; ++r) {
+                    var g = home.groups[r];
+                    names.push(g.name);
+                    cols += '<div class="pl-group is-' + (r - i) + (g.items.length > 7 ? " is-many" : "") + '" data-p="' + i / 2 + '"><div class="pl-h">' + esc(spaced(g.name)) + "<small>" + esc(g.note) + "</small></div>";
+                    for (k = 0; k < g.items.length; ++k) {
+                        cols += entry(g.items[k]);
+                        if (g.items[k].off === "") count += g.items[k].badge;
+                    }
+                    cols += "</div>";
+                }
+                tabs += '<div class="pl-page" data-p="' + i / 2 + '">' + esc(names.join("与")) + (count ? "<em>" + count + "</em>" : "") + "</div>";
+            }
+            html += '<div class="pl-pages">' + tabs + "</div>" + cols;
         }
         ui.main.html(html + "</div>");
         if (d.fhVisible) {
@@ -243,22 +256,34 @@
             else if (a.opt >= 0) self.pressPaleLedger(a.opt);
         }
         function say(a) { ui.hint.html("<b>" + esc(a.name) + "</b>" + esc(a.desc) + (a.off ? '<em>现在不能办：' + esc(a.off) + "。</em>" : "")); }
-        var items = ui.main.find(".pl-item"), at = -1;
+        var all = ui.main.find(".pl-item"), items = all, at = -1;
+        function flip(n) {
+            ui.homePage = n;
+            ui.main.find("[data-p]").each(function () {
+                var on = +$(this).attr("data-p") === n;
+                if ($(this).hasClass("pl-page")) $(this).toggleClass("is-on", on);
+                else $(this).toggle(on);
+            });
+            items = ui.main.find('.pl-group[data-p="' + n + '"] .pl-item');
+            all.removeClass("is-on");
+            at = -1;
+        }
         function focus(n) {
             at = n;
             items.removeClass("is-on").eq(n).addClass("is-on");
             say(acts[+items.eq(n).attr("data-act")]);
         }
-        items.on("mouseenter", function () { focus(items.index(this)); });
+        all.on("mouseenter", function () { focus(items.index(this)); });
+        ui.main.find(".pl-page").on("click", function () { flip(+$(this).attr("data-p")); });
+        if (!start) flip(ui.homePage || 0);
         ui.main.find("[data-act]").on("click", function () { run(acts[+$(this).attr("data-act")]); });
-        ui.hint.html("把鼠标移到条目或资源上看说明" + (start ? "" : "，灰色条目会写明原因") + "。<br/>按 B 打开或离开营地，方向键选择，回车进入，Esc 离开。");
+        ui.hint.html("把鼠标移到条目或资源上看说明" + (start ? "" : "，灰色条目会写明原因") + "。<br/>按 B 打开或离开营地，" + (start ? "方向键选择" : "左右方向键翻页，上下选择") + "，回车进入，Esc 离开。");
         ui.onArrow = function (code) {
+            if (!start && (code === 37 || code === 39)) return flip(ui.homePage ? 0 : 1);
             if (at < 0) return focus(0);
             // 立誓前是两列：上下跨一行，左右换一格
             if (start) return focus(Math.max(0, Math.min(items.length - 1, at + (code === 38 ? -2 : code === 40 ? 2 : code === 37 ? -1 : 1))));
-            if (code === 38 || code === 40) return focus((at + (code === 40 ? 1 : items.length - 1)) % items.length);
-            var g = +items.eq(at).attr("data-g"), to = g ^ 1, row = at - items.index(items.filter('[data-g="' + g + '"]').first()), there = items.filter('[data-g="' + to + '"]');
-            focus(items.index(there.eq(Math.min(row, there.length - 1))));
+            focus((at + (code === 40 ? 1 : items.length - 1)) % items.length);
         };
         ui.onEnter = function () { if (at >= 0) run(acts[+items.eq(at).attr("data-act")]); };
     };

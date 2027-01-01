@@ -4,8 +4,8 @@
     "awesome-battle-brothers/bb-launcher-gog.exe",
     "必读说明.txt",
     "亡灵主宰mod反馈地址.txt",
-    "data/mod_reforged_core_0.10.0.zip",
-    "data/mod_reforged_assets-0.1.5.zip",
+    "data/mod_reforged_core_0.10.1.zip",
+    "data/mod_reforged_assets-0.1.6.zip",
     "data/mod_hooks_总前置.zip",
     "data/mod_modern_hooks_总前置.zip",
     "data/mod_msu_改版总前置.zip",
@@ -36,5 +36,5 @@
     "rules/perks/mod_bg_unique_perks/autopilot/planb_templates_and_probe.nut",
     "rules/perks/ui/mods/bgp_rollout/rollout_bridge.js"
   ],
-  "archive_name": "V6.4_重铸扩展_亡灵主宰_需启动器.zip"
+  "archive_name": "V6.5_重铸扩展_亡灵主宰_需启动器.zip"
 }

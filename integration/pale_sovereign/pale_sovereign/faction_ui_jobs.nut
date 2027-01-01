@@ -65,11 +65,11 @@ F.uiSignetTarget <- function(m,r,g)
 {
     local p=this.liveGroup(g.UID), h=this.getHub(r.Home), distance=this.travelDist(p), ref=r.UID, id=g.UID;
     local state=g.State=="returning"?"正在返程":"SignetRun" in g?"正在向交接点运送军械":"正在运送补给";
-    local row=this.uiLine(m,"signet."+ref,"持戒内应 · "+h.Name,"第 "+r.End+" 天前 · 距离 "+distance+" 格",
+    local row=this.uiLine(m,"signet."+ref,"持戒内应 · "+h.Name,"第 "+r.End+" 天前 · "+this.uiWhere(p),
         "目标　"+g.Name+"（"+state+"）\n靠近至 2 格内截击。必须在车队交割、归队或内战结束前获胜。内应就位后可在主堡附近进入暗市或干扰增援。","signet",distance,r.End,h.Name);
     row.highlight=true;
     this.uiLocate(row,p.getTile(),"内应标记的车队",false);
-    this.uiButton(row,"依约截击",@() F.intercept(id,ref),"截击"+g.Name+"？战斗会造成真实伤亡。",p.isInCombat()?"目标正在交战。":distance>2?"需要靠近至 2 格内。":"",h,true,ref+"."+id);
+    this.uiButton(row,"依约截击",@() F.intercept(id,ref),"截击"+g.Name+"？战斗会造成真实伤亡。",p.isInCombat()?"目标正在交战。":distance>2?this.SiteReason:"",h,true,ref+"."+id);
 };
 F.uiSignets <- function(m)
 {
@@ -117,9 +117,12 @@ B.jobs <- function( m,w )
             if (k=="C2" && !fixed) F.uiOfferJob(m,k,h,v,true);
         }
     }
-    if (::World.Contracts.getActiveContract()!=null) m.empty="已有活动合同。请先在原合同面板完成或取消。";
-    else F.uiBlank(m,"附近没有委托或求援","先去"+(S.isActive()?"主堡、城邦或盟约王庭":"主堡或城邦")+"。\n到了之后，当地委托会列在这里。","查看据点","sites");
-    m.hint="委托占用原合同栏。达库尔追查与原合同并行，不重复发放赏金。";
+    local offices=S.isActive()?"主堡、城邦或盟约王庭":"主堡或城邦", busy=::World.Contracts.getActiveContract()!=null;
+    m.hint=m.rows.len()>0?"委托占用原合同栏。达库尔追查与原合同并行，不重复发放赏金。":
+        busy?"已有活动合同。请先在原合同面板完成或取消。":"附近没有委托。走到"+offices+"，当地委托会列在这里。";
+    F.uiTourney(m,w.Object);
+    if (busy) m.empty="已有活动合同。请先在原合同面板完成或取消。";
+    else F.uiBlank(m,"附近没有委托或求援","先去"+offices+"。\n到了之后，当地委托会列在这里。","查看据点","sites");
 };
 F.uiExecuteDirective <- function( m,j,v,label,choice,house="" )
 {
@@ -189,7 +192,7 @@ B["case"] <- function( m,w )
     if (!F.lampsOn() || !(w.Object in F.D.Cases)) return;
     local j=F.D.Cases[w.Object], now=F.lampHours(), t=F.entity(j.TargetTownUID);
     m.banner=F.lampBanner(j);
-    if (j.Stage=="closed") { m.empty="此案已结，见战报与回执。";return; }
+    if (j.Stage=="closed") { m.empty="此案已结，结果在「当前威胁」的旧战报里。";return; }
     local r=F.uiLine(m,j.CaseUID,j.Name+" · "+(j.Night?"无灯夜":"灯下点名"),"线索 "+j.Clues+" / 3",F.lampSummary(j),"bowl");
     if (j.Stage=="testimony")
     {

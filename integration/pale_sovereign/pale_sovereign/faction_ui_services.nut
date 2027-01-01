@@ -100,11 +100,12 @@ F.uiEventGame <- function( m,h,key )
     local t=this.D.Tourney,spec=this.Games[key],cage=key=="cage", title=spec[0], end=cage?99999:t.Deadline;
     local fallback=!S.Flight.isEnabled() || !M.Enemies.isEnemyMountsEnabled();
     local text="主办地　"+h.Name+"\n人数　"+spec[2]+" 人　　开放　第 "+spec[1]+" 天\n奖金　"+spec[3]+" 克朗　　凭证 "+spec[5]+" 枚\n";
-    if (!cage) text+="本届截止　第 "+end+" 天\n";
+    if (!cage) text+="本届截止　第 "+end+" 天\n持有凭证　"+t.Marks+" 枚，每届只发一次主赛奖励。\n";
     text+="第一回合禁止冲锋。参赛者使用临时阵容，赛后不保留受伤和装备损耗。";
     if (fallback && ["sky","crown","final","cage"].find(key)!=null) text+="\n飞行对手已替换为地面骑兵。";
     local r=this.uiLine(m,key,title,spec[2]+" 人 · "+spec[3]+" 克朗",text,({duel="duel",lance="lancers",sky="aerial",final="teams",crown="champions",cage="duel"})[key],
-        this.travelDist(this.site(h)),end,this.SideNames[h.Kind]);
+        this.travelDist(this.site(h)),end,cage?this.SideNames[h.Kind]:"皇家比武");
+    if (!cage) r.art=this.uiArt("tournament");
     this.uiButton(r,"选择参赛者",function()
     {
         if (F.contestBlock(h,key)!="") return false;
@@ -114,25 +115,19 @@ F.uiEventGame <- function( m,h,key )
     },"",this.contestBlock(h,key),h);
     this.uiLocate(r,this.site(h).getTile(),h.Name,false);
 };
-B.games <- function( m,w )
+F.uiTourney <- function( m,uid="" )
 {
-    local t=F.D.Tourney;
-    m.banner=F.uiArt("tournament");
-    if ("Host" in t && t.Host!="" && F.uiKnown(F.getHub(t.Host)))
-        foreach (k in ["duel","lance","sky","final","crown"]) F.uiEventGame(m,F.getHub(t.Host),k);
-    foreach (h in F.hubs())
-    {
-        if ((h.Kind!="north" && h.Kind!="south") || !F.uiKnown(h) || !F.tolerates(h)) continue;
-        local north=h.Kind=="north",s=F.site(h),dist=F.travelDist(s);
-        local row=F.uiLine(m,h.UID,h.Name,(north?"军械与凭证":"皇家御苑")+" · "+dist+" 格",
-            north?"现有 "+t.Marks+" 枚比武凭证。皇家狮鹫仅可兑换一次。":"御苑出售坐骑和翼鞍。",north?"ticket":"EaglePool",dist,99999,F.SideNames[h.Kind]);
-        if (!north) row.art=F.uiArt("gardens");
-        local block=dist>1?"请先靠近城镇至 1 格内。":h.Siege?"城镇被围困。":"";
-        F.uiLink(row,north?"查看货架":"南方御苑","store",h.UID,h,block);
-        if (north) F.uiLink(row,"兑换凭证","tickets",h.UID,h,block);
-        F.uiLocate(row,s.getTile(),h.Name,false);
-    }
-    m.hint="Marks" in t?"已持有 "+t.Marks+" 枚比武凭证。每届只发一次主赛奖励。":"还未收到赛讯。";
+    local t=this.D.Tourney, h="Host" in t && t.Host!=""?this.getHub(t.Host):null;
+    if (h==null || !this.uiKnown(h) || uid!="" && uid!=h.UID) return;
+    foreach (k in ["duel","lance","sky","final","crown"]) this.uiEventGame(m,h,k);
+};
+// Shelves belong to their town, so every page that shows the town offers them.
+F.uiShelves <- function( row,h,dist )
+{
+    if (!this.tolerates(h)) return;
+    local block=dist>1?this.TownReason:h.Siege?"围城期间不能交易。":"";
+    this.uiLink(row,h.Kind=="south"?"御苑与工坊":"军械与坐骑","store",h.UID,h,block);
+    if (h.Kind=="north") this.uiLink(row,"兑换凭证","tickets",h.UID,h,block);
 };
 F.uiEntrant <- function( m,w,a,n )
 {
@@ -184,11 +179,12 @@ F.uiPurge <- function(m,h,v)
     row.art=this.uiArt("distress");
     this.uiButton(row,"截击焚巢队",@() F.openPurge(v),"","",h,true,v.Party+"."+v.Child+"."+v.Damage);
 };
-B.order <- function( m,w )
+B.order <- function( m,w ) { F.uiCourt(m); };
+F.uiCourt <- function( m )
 {
     local h=F.getHub("court"),c=F.D.Court;
     if (h==null || h.Destroyed || !F.on("GoblinPaleDiplomacy")) return;
-    local home=F.site(h), near=F.atCourt(), reason=near?"":"需要靠近王庭至 2 格内。";
+    local home=F.site(h), near=F.atCourt(), reason=near?"":"走到王庭 2 格内才能用";
     m.banner=F.uiArt("hall");
     if (h.Route=="necropolis")
     {
@@ -274,7 +270,7 @@ F.uiTribute <- function( m,h,key,name,body,icon )
 {
     local c=this.D.Court,d=this.D.Day,force=c.NextTribute>d && this.canCourt("forced") && key!="military";
     local waiting=force && "NextForced" in c && d<c.NextForced;
-    local why=!this.atCourt()?"需前往王庭。":waiting?"下次强制索取在第 "+c.NextForced+" 天，普通贡赋照常。":d<c.Suspension?"贡赋暂停至第 "+c.Suspension+" 天。":d==c.TributePaid?"今天已经领过。":!force && d<c.NextTribute?"下次贡赋在第 "+c.NextTribute+" 天。":"";
+    local why=!this.atCourt()?"走到王庭 2 格内才能用":waiting?"下次强制索取在第 "+c.NextForced+" 天，普通贡赋照常。":d<c.Suspension?"贡赋暂停至第 "+c.Suspension+" 天。":d==c.TributePaid?"今天已经领过。":!force && d<c.NextTribute?"下次贡赋在第 "+c.NextTribute+" 天。":"";
     local r=this.uiLine(m,key,name,(waiting?this.uiWhen(c.NextTribute):force?"强制索取":this.uiWhen(c.NextTribute)),body,icon);
     r.clocks <- this.tributeClocks(c,key!="military");
     this.uiButton(r,force?"强制索取":"领取贡赋",@() F.atCourt() && F.tribute(key,"",force),

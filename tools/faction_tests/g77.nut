@@ -33,7 +33,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
             ::World.getCamera().setPos(town.getPos());
             world.setPause(true);
             local c=T.newChecker();
-            local views=[["map",""],["help",""],["sites",""],["facilities",s.UID],["order","court"],["store",s.UID],["games",""]];
+            local views=[["map",""],["help",""],["sites",""],["facilities",s.UID],["order","court"],["store",s.UID],["jobs",""]];
             local display=null;
             display=function(i)
             {

@@ -16,21 +16,21 @@ F.frontierButtons <- function(row,h,s,loc,own)
     if (own && S.isActive()) {this.uiLink(row,"改造工坊","rule",h.UID,h);return;}
     if (h.Kind=="barbarian")
     {
-        row.body+="\n北地关系　"+this.frontierState().NorthRelation+" / 100 · "+this.northStanding(this.frontierState().NorthRelation);
-        this.uiLink(row,"部族营地","northCamp",s.getID().tostring(),h,loc>this.buildingReach(s)?"请靠近至 2 格内。":"");
+        this.uiLink(row,"部族营地","northCamp",s.getID().tostring(),h,loc>this.buildingReach(s)?this.SiteReason:"");
     }
     if (this.isTribe(h.Kind))
     {
         local n=this.intimidation(h.Kind);
-        row.body+="\n部落威慑　"+n+" / 100 · "+this.tribeMood(n);
+        row.facts.push(["威慑",n+" / 100，"+this.tribeMood(n),"威慑不会带来结盟，附近敌军仍会攻击"]);
         this.uiLink(row,"部落往来","tribal",h.UID,h);
     }
-    if (h.Kind=="undead") this.uiLink(row,"冥界王权","front",h.UID,h);
+    local c=h.Kind=="undead"?this.campaign("undead"):null;
+    if (c!=null) this.uiButton(row,"冥界王权",function() { F.Window.Filter=F.NewsGroups.crisis;return F.windowPage("news",F.tabLabel("news")); });
 };
 F.northRow <- function(m,s)
 {
     local n=this.frontierState().NorthRelation,dist=this.travelDist(s), target=this.isContractTarget(s);
-    local sub="北地关系 "+n+" / 100 · "+this.northStanding(n)+" · "+dist+" 格"+(target?" · 合同目标":"");
+    local sub="北地关系 "+n+" / 100 · "+this.northStanding(n)+" · "+this.uiWhere(s)+(target?" · 合同目标":"");
     local body="营外交涉、换物、部众火塘、剥制与荣耀决斗。"+(target?"\n当前活跃合同以此营地为目标；若处于停战关系，可在此强攻破盟。":"");
     local row=this.uiLine(m,"camp."+s.getID(),s.getName(),sub,body,"capital_barbarian",dist,99999,"北地部族");
     row.art=this.frontArt("barbarian");
@@ -254,10 +254,10 @@ F.uiWell <- function(m,o)
     text+="粉碎或虹吸完成后削减本轮剩余强度的 12%，每处只结算一次。";
     if (o.State=="siphoning")
         text+="\n已送回 "+((o.Last-o.Start)*6)+" 份防腐尸骸。第 "+o.End+" 天枯竭。冰霜和死灵伤害 +12%，魂炉新工单耗时 −30%。多座不叠加。";
-    local r=this.uiLine(m,o.UID,s.getName(),labels[o.State]+" · 距离 "+d+" 格",text,"capital_undead",d,o.End<0?99999:o.End,"冥界王权");
+    local r=this.uiLine(m,o.UID,s.getName(),labels[o.State]+" · "+this.uiWhere(s),text,"capital_undead",d,o.End<0?99999:o.End,"冥界王权");
     r.art=this.frontArt("undead");
     this.uiLocate(r,s.getTile());
-    local reason=d>this.buildingReach(s)?"请靠近至 2 格内。":this.locked(o.UID)?"已有行动锁定此处。":"";
+    local reason=d>this.buildingReach(s)?this.SiteReason:this.locked(o.UID)?"已有行动锁定此处。":"";
     if (o.State=="open") this.uiButton(r,"夺取尖碑",@() F.wellFight(o.UID),"击败守卫后决定尖碑的命运。",reason,this.getHub(o.Source),true);
     if (o.State=="siphoning" && o.Choice=="ambush")
     {
@@ -367,27 +367,29 @@ F.listFrontJobs <- function(m,w)
     local keys=c.Kind=="barbarian"?["bc1","bc2","bc3","bc4"]:["uc1","uc2","uc3"];
     foreach (k in keys) if (!(k in c.Orders)) this.showFrontCommission(m,site,k);
 };
-B.front <- function(m,w)
+// The north and the tribes keep a line here before their camps are found.
+F.uiFarKin <- function(m)
 {
-    local z=F.frontierState(), c=F.campaign();
-    if (c!=null)
+    local home=this.getHub("barbarian");
+    if (this.on("BarbarianHub") && (home==null || this.site(home)==null || !this.uiKnown(home)))
     {
-        local winter=c.Kind=="barbarian", ge=::World.FactionManager.getGreaterEvil(), d=F.D.Crises;
-        local desc=winter?"已毁设施 "+d.Nests+" / 3　击溃先锋 "+d.Vanguards+" / 2\n进度按每次战果发生前的剩余强度结算。":
-            "冥界威压 "+c.Pressure+" / 100\n30  导师诅咒疲劳 −25%\n60  篡令夺军与黑石冥金锻造\n85  普通古帝士兵开战时军魂动摇";
-        local r=F.uiLine(m,"crisis."+d.Epoch,winter?"野蛮人入侵":"冥界王权","第 "+d.Epoch+" 轮 · 剩余强度 "+::Math.round(ge.Strength),desc,"threat");
-        m.banner=F.frontArt(c.Kind);r.art=m.banner;
-        if (!winter) r.icon="skills/fh_imperium.png";
-        foreach (o in c.Obelisks) if (F.liveObelisk(c,o)) F.uiWell(m,o);
-        F.listFrontJobs(m,w);
+        local z=this.frontierState(), n=z.NorthRelation, calm=this.northNeutral(), tag=this.northStanding(n);
+        local r=this.uiLine(m,"winter.relation","北地部族","主营还没找到",z.War?"霜鬃军南下。只有没破裂的血盟还能在营外往来。":"靠近任何一座北地营地，都能在「附近行动」里议和、换物、雇佣、剥制或参加荣耀决斗。",
+            "capital_barbarian",9999,99999,!calm?"敌对":n>=50?"友好与盟约":"中立");
+        r.rel=[!calm?"foe":n>=50?"pact":"calm",calm || tag=="血仇"?tag:"敌对"];
+        r.facts=[["北地关系",n+" / 100，"+tag,""]];
+        r.art=this.frontArt("barbarian");
+        this.uiLink(r,"附近行动","local");
     }
-    if (F.on("BarbarianHub"))
+    if (!this.on("OrcHub")) return;
+    foreach (k in this.Tribes)
     {
-        local n=z.NorthRelation;
-        local r=F.uiLine(m,"winter.relation","北地部族","北地关系 "+n+" / 100",z.War?"霜鬃军南下。只有未破裂的血盟可继续营外往来。":"靠近营地，在附近行动中议和、换物、雇佣、剥制或参加荣耀决斗。","capital_barbarian");
-        r.art=F.frontArt("barbarian");
-        F.uiLink(r,"附近行动","local");
+        local h=this.getHub(k);
+        if (h!=null && this.site(h)!=null && this.uiKnown(h)) continue;
+        local row=this.uiTribe(m,k);
+        row.sub="主营还没找到 · "+row.sub;
+        if (h==null) continue;
+        this.uiLink(row,"部落往来","tribal",h.UID,h);
+        this.uiTribeTalk(m,h,row);
     }
-    foreach (h in F.hubs()) if (F.isFrontier(h.Kind) && F.uiKnown(h) && F.site(h)!=null) F.uiSitesRow(m,h);
-    if (F.on("OrcHub") && "tribalPanel" in F) F.tribalPanel(m,"");
 };

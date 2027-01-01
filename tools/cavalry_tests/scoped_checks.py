@@ -18,10 +18,10 @@ SLICES = {
     "g21local": ("g21", "Combat rules without autonomous battle"),
 }
 PAGES = {
-    "fr180north": "front northCamp northCaptives northReturnPrompt northTrade northHire northJobs northCraft northBarber tribal",
-    "fr180court": "front news order prompt scoutGuide remoteGuide purgeOrder audience",
-    "fr180sites": "front news sites facilities units allies history prompt",
-    "fr180jobs": "front units jobs local signetTarget",
+    "fr180north": "sites northCamp northCaptives northReturnPrompt northTrade northHire northJobs northCraft northBarber tribal",
+    "fr180court": "news sites order prompt scoutGuide remoteGuide purgeOrder audience",
+    "fr180sites": "news sites facilities units allies prompt",
+    "fr180jobs": "units jobs local signetTarget",
 }
 
 

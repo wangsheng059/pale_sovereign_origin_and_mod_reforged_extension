@@ -86,15 +86,15 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 c.eq(news("captured",b),1,"news");
                 local req=C.makeRequest(site,"ConquestAssault");
                 c.ok(req!=null && F.preflight(site,req),"player may assault");
-                if (F.Window==null && !F.openPanel(null,"front")) throw "panel";
+                if (F.Window==null && !F.openPanel(null,"sites")) throw "panel";
                 local body="", report="";
                 user.setPos(site.getPos());
                 F.windowPage("sites","sites","","",false);
-                foreach (row in F.displayWindow().rows) if (row.id==b.UID) body=row.body;
+                foreach (row in F.displayWindow().rows) if (row.id==b.UID) { body=row.flag+row.body; foreach (x in row.facts) body+="\n"+x[0]+x[1]; }
                 F.windowPage("news","news","","",false);
                 foreach (row in F.displayWindow().rows) if (row.body.find("人驻守")!=null) report=row.body;
                 F.uiFinish();
-                c.ok(body.find("被占领")!=null && body.find("固定守军 "+b.Occupiers.len())!=null && body.find("反攻动向")!=null,"castle page "+body);
+                c.ok(body.find("被占领")!=null && body.find("固定守军 "+b.Occupiers.len())!=null && body.find("\n反攻")!=null,"castle page "+body);
                 c.ok(report!="","war news");
                 T.logPair("panel",{castle=body,news=report});
                 T.logPair("capture",{size=r.Size,stay=b.Occupiers.len(),due=b.Reconquest-d.Day,crownsBefore=crowns,crownsAfter=b.Balance.StrategicCrowns});

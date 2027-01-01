@@ -71,7 +71,7 @@
                             result.sample += " " + key + "=" + (node.textContent || "").trim().slice(0, 36).replace(/\s+/g,"_");
                     }
                     function inspect(mode) {
-                        root.find(".fh-tab span,.fh-key,.fh-command,.fh-summary b,.fh-summary span,.fh-line,.fh-copy,.fh-subject,.fh-caption,.fh-day,.fh-total,.fh-title,.fh-helper,.fh-filter > *,.fh-dialog > *,.fh-board,.fh-nav,.fh-details,.fh-controls,.fh-empty > b,.fh-empty > span,.fh-step,.fh-go").each(function () {
+                        root.find(".fh-tab span,.fh-key,.fh-command,.fh-summary b,.fh-summary span,.fh-line,.fh-copy,.fh-subject,.fh-caption,.fh-day,.fh-total,.fh-title,.fh-helper,.fh-filter > *,.fh-dialog > *,.fh-board,.fh-nav,.fh-details,.fh-controls,.fh-empty > b,.fh-empty > span,.fh-step,.fh-go,.fh-pair,.fh-why,.fh-sheet,.fh-todo,.fh-rel").each(function () {
                             var el = this;
                             if (!el.offsetWidth || !el.offsetHeight || !el.textContent.trim()) return;
                             var style = getComputedStyle(el);

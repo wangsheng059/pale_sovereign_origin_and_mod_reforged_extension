@@ -167,31 +167,34 @@ B.help <- function( m,w )
     }
     if (S.isActive() && F.on("OrcHub"))
     {
-        local text="《驱虎吞狼》需已签密约。委托王庭侦察兽人巨垒或其巡军，在情报有效期内通过「北境与冥界」远程改道。";
+        local text="《驱虎吞狼》需已签密约。委托王庭侦察兽人巨垒或其巡军，在情报有效期内在「据点与设施」远程改道。";
         if ("HumanSlaveCapture" in ::getroottable() && "rescueRadius" in ::HumanSlaveCapture)
             text+="\n《颅堆血斗场的活靶》需开启俘虏事件，携带至少两名有效俘虏进入兽人巨垒 "+::HumanSlaveCapture.rescueRadius()+" 格内。冷却 10 天，刚救出的俘虏 10 天内不计。";
         F.uiLine(m,"help.orcs","兽人部落事件","侦察情报与俘虏",text,"supply");
     }
     if (S.isActive() && F.on("CrisisLink"))
         F.uiLine(m,"help.signet","弱势家族内应与圣廷焚巢","贵族内战 · 王庭求援",
-            "贵族内战期间，缺兵或失去附属设施的家族可能派来内应。收下纹章戒后在「合同与求援」追踪车队，须在十天内截获。\n签署暗夜密约后，圣廷焚巢队出发时可在「王庭议事厅」主动截击，关闭敌方骑兵仍可步战。","distress");
+            "贵族内战期间，缺兵或失去附属设施的家族可能派来内应。收下纹章戒后在「合同与比武」追踪车队，须在十天内截获。\n签署暗夜密约后，圣廷焚巢队出发时可在「领地与盟约」的王庭条目里主动截击，关闭敌方骑兵仍可步战。","distress");
     F.uiLine(m,"shortcuts","返回与改键","Esc 退一级，右上角 × 关闭","确认框默认取消。可在模组设置的「亡灵主宰」和「征战与攻城」页修改快捷键。输入文字和其他剧情中不响应。","returning");
 };
 F.NewsText <- { vengeance="复仇战报", change="战后余波", trader="行商来访", warning="远征预警", distress="限时求援", escape="败逃消息", tournament="皇家比武", relief="增援到达", restore="复国动向", supply="调拨在途",
     loss="战损", crisis="天灾动向", captured="领地易主", formation="大军集结", mobilized="动员", army="部队出动", raid="设施遇袭", war="战争动向" };
+// Groups of the threat page. "old" stays out of the default list.
+F.NewsGroups <- { todo="只看待办", crisis="天灾进度", old="旧战报" };
 F.addSignal <- function( m,n )
 {
     local loc=n.TargetID>0?this.entity(n.TargetID):null, known=loc!=null && (loc.isDiscovered() || this.uiVisible(loc));
-    local h=this.getHub(n.Hub), stale=this.D.Day>n.Until, alarm=n.Key=="warning" || n.Key=="distress";
+    local h=this.getHub(n.Hub), stale=this.D.Day>n.Until, alarm=!stale && (n.Key=="warning" || n.Key=="distress");
     local title=n.Key in this.NewsText?this.NewsText[n.Key]:"战区消息";
-    local who=n.Source, where=known?n.Target:"边境";
-    local body="第 "+n.Day+" 天"+(where==who?"":" · "+who)+(stale?" · 已过期":"")+"\n";
-    if (n.Key=="warning") body+="预计第 "+n.Until+" 天出发。警戒补给线，可以先袭击军械或飞行骑兵设施。";
-    else if (["vengeance","change","trader","restore","captured"].find(n.Key)!=null) body+=n.Mission;
-    else if (n.Key=="distress") body+="求援截止第 "+n.Until+" 天。可在王庭议事厅核对受袭分巢。";
-    else if (n.Key=="tournament") body+="第 "+n.Until+" 天换届，可在主办地登记出战名单。";
-    else body+="消息有效至第 "+n.Until+" 天。请核对战报与最近一次目击。";
-    local r=this.uiLine(m,n.UID,title+" · "+where,(stale?"已过期":who)+"　"+this.uiWhen(n.Until),body,stale?"expired":alarm?"threat":"intel",known?this.travelDist(loc):9999,n.Until,who);
+    local who=n.Source, where=known?n.Target:"边境", left=stale?"已过期":this.uiLeft(n.Until);
+    local when="第 "+n.Until+" 天"+(stale?"，已过期":"，"+left), facts=[["日期","第 "+n.Day+" 天",""]], body="";
+    if (n.Key=="warning") facts=[["谁出兵",who,""],["打哪里",where,known?"":"目标还没探明"],["出发",when,""],["能做什么","警戒补给线","也可以先袭击军械或飞行骑兵设施"]];
+    else if (n.Key=="distress") facts=[["谁求援",who,""],["在哪里",where,known?"":"地点还没探明"],["截止",when,""],["能做什么","到王庭议事厅核对受袭分巢",""]];
+    else if (n.Key=="tournament") facts=[["主办地",where,""],["换届",when,""],["能做什么","在主办地登记出战名单",""]];
+    else if (["vengeance","change","trader","restore","captured"].find(n.Key)!=null) body=n.Mission;
+    else facts.extend([["来源",who,""],["有效",when,"请和最近一次目击对照着看"]]);
+    local r=this.uiLine(m,n.UID,title+" · "+where,(where==who?"":who+"　")+left,body,stale?"expired":alarm?"threat":"intel",known?this.travelDist(loc):9999,n.Until,alarm?this.NewsGroups.todo:"");
+    r.facts=facts;
     if (!stale && ["trader","change","vengeance","distress"].find(n.Key)!=null) r.icon=n.Key;
     if (["trader","vengeance","distress"].find(n.Key)!=null) r.art=this.uiArt(n.Key);
     if (n.Key=="change" && !stale)
@@ -200,11 +203,14 @@ F.addSignal <- function( m,n )
         if (source!=null && source.Kind=="north") r.icon="deserters";
         if (source!=null && source.Kind=="court") r.icon="strays";
     }
-    if (n.Key=="trader" && known && !stale) this.uiButton(r,"查看行商",@() F.windowPage("sites","据点与设施","",n.Hub));
-    r.highlight=alarm && !stale;
+    r.highlight=alarm;
     if (!stale && known) this.uiLocate(r,loc.getTile());
-    if (!stale && h!=null && this.uiKnown(h)) this.uiLink(r,"查看补给线","facilities",h.UID,h);
-    if (n.Key=="tournament") this.uiLink(r,"比武与御苑","games");
+    if (!stale && h!=null && this.uiKnown(h))
+    {
+        this.uiLink(r,"查看补给线","facilities",h.UID,h);
+        this.uiButton(r,n.Key=="trader"?"查看行商":n.Key=="warning"?"查看出兵据点":"查看据点",@() F.windowPage("sites",F.tabLabel("sites"),"",n.Hub));
+    }
+    if (n.Key=="tournament") this.uiLink(r,"比武赛程","jobs");
     if (n.Key=="distress" && !stale)
     {
         local active="ActionUID" in n && n.ActionUID in this.D.Parties && this.purgeLink(this.D.Parties[n.ActionUID])!=null;
@@ -212,20 +218,60 @@ F.addSignal <- function( m,n )
         this.uiButton(r,"王庭求援",@() F.windowPage("order","王庭议事","court",focus));
     }
 };
+// The invasion itself, with the obelisks of this round.
+F.uiCrisis <- function( m )
+{
+    local c="campaign" in this?this.campaign():null, from=m.rows.len(), d=this.D.Crises;
+    if (c==null) return;
+    local winter=c.Kind=="barbarian", force=::Math.round(::World.FactionManager.getGreaterEvil().Strength);
+    local r=this.uiLine(m,"crisis."+d.Epoch,winter?"野蛮人入侵":"冥界王权","第 "+d.Epoch+" 轮 · 剩余强度 "+force,"","threat");
+    r.art=this.frontArt(c.Kind);
+    r.facts=[["剩余强度",force.tostring(),"减到 0，这一轮就结束"]];
+    if (winter) r.facts.extend([["已毁设施",d.Nests+" / 3",""],["击溃先锋",d.Vanguards+" / 2","每次都按当时的剩余强度结算"]]);
+    else
+    {
+        r.icon="skills/fh_imperium.png";
+        r.facts.extend([["冥界威压",c.Pressure+" / 100",""],["到 30","导师诅咒疲劳 −25%",""],["到 60","篡令夺军与黑石冥金锻造",""],["到 85","普通古帝士兵开战时军魂动摇",""]]);
+        foreach (o in c.Obelisks) if (this.liveObelisk(c,o)) this.uiWell(m,o);
+    }
+    for (local i=from;i<m.rows.len();++i) m.rows[i].group=this.NewsGroups.crisis;
+};
+F.uiHistory <- function( m )
+{
+    local from=m.rows.len();
+    for (local i=this.D.MissionLog.len()-1;i>=0;--i)
+    {
+        local n=this.D.MissionLog[i];
+        this.uiLine(m,"event."+i,"第 "+n.Day+" 天 · 战报",n.Message,n.Message,"intel");
+    }
+    foreach (uid,j in this.D.Cases) if (j.Stage=="closed" && (j.Announced || j.Active))
+    {
+        local r=this.uiLine(m,uid,j.Name+" · "+(j.Night?"无灯夜":"灯下点名"),"第 "+j.ClosedDay+" 天结案",this.lampOutcome(j),"bowl");
+        if (j.CampUntil>this.lampHours() && this.entity(j.KnownSite)!=null) this.uiLocate(r,this.entity(j.KnownSite).getTile(),"目击地点",false);
+    }
+    for (local i=from;i<m.rows.len();++i) m.rows[i].group=this.NewsGroups.old;
+};
 B.news <- function( m,w )
 {
+    m.all="最近消息";
+    m.later=F.NewsGroups.old;
+    if (m.filter==F.NewsGroups.todo) m.order=2;
     F.uiSignets(m);
-    m.hint="仅显示已知地点和近期目击。";
+    foreach (r in m.rows) r.group="";
+    m.hint="仅显示已知地点和近期目击。旧战报和天灾进度用左上角的筛选切换。";
     for (local pass=0;pass<=1;++pass)
-    for (local i=F.D.News.len()-1;i>=0 && m.rows.len()<60;--i)
     {
-        local n=F.D.News[i], important=(n.Key=="warning" || n.Key=="distress") && n.Until>=F.D.Day;
-        if (important!=(pass==0) || n.Until<F.D.Day-3) continue;
-        F.addSignal(m,n);
+        for (local i=F.D.News.len()-1;i>=0 && m.rows.len()<60;--i)
+        {
+            local n=F.D.News[i], important=(n.Key=="warning" || n.Key=="distress") && n.Until>=F.D.Day;
+            if (important!=(pass==0) || n.Until<F.D.Day-3) continue;
+            F.addSignal(m,n);
+        }
+        if (pass==0) F.uiCrisis(m);
     }
     foreach (uid,j in F.D.Cases) if (j.Announced && j.Stage!="closed" && j.Outcome=="")
     {
-        local row=F.uiLine(m,uid,j.Night?"无灯夜":"灯下点名",j.Name+" · 线索 "+j.Clues+"/3","守夜人正在等人回村。线索将在第 "+j.DueDay+" 天失效。","bowl",F.travelDist(F.entity(j.TargetTownUID)),j.DueDay,"达库尔");
+        local row=F.uiLine(m,uid,j.Night?"无灯夜":"灯下点名",j.Name+" · 线索 "+j.Clues+"/3","守夜人正在等人回村。线索将在第 "+j.DueDay+" 天失效。","bowl",F.travelDist(F.entity(j.TargetTownUID)),j.DueDay);
         F.uiLink(row,"查看详情","case",uid);
     }
     if (m.rows.len()==0)
@@ -234,19 +280,50 @@ B.news <- function( m,w )
         F.uiLink(r,"查看据点","sites");
         F.uiLink(r,"附近行动","local");
     }
+    F.uiHistory(m);
 };
-F.uiTroops <- function( p )
+F.uiForce <- function( p )
 {
     local id="p"+p.getID(),c=this.D.Court;
     if ("Intel" in c && id in c.Intel && c.Intel[id].Until>this.D.Day && this.validTrick(c.Intel[id]))
     {
         local r=c.Intel[id],n=r.Data;
-        return "暗洞蝠群侦察 · 第 "+r.Day+" 天\n"+n.Total+" 人，骑乘 "+n.Mounted+"，飞行骑兵 "+n.Flight+"，冠军 "+n.Champions+"。";
+        return ["兵力",n.Total+" 人，骑乘 "+n.Mounted+"，飞行骑兵 "+n.Flight+"，冠军 "+n.Champions,"暗洞蝠群第 "+r.Day+" 天侦察"];
     }
-    if (!this.uiVisible(p)) return "兵力尚未确认。";
+    if (!this.uiVisible(p)) return ["兵力","还不清楚","走到看得见的地方，就能估出人数"+(this.canCourt("market")?"。也可以请王庭派蝠群侦察":"")];
     local n=this.inspectSquad(p);
-    return "目击估计　"+::Math.max(1,n.Total-3)+"–"+(n.Total+3)+" 人\n"+(n.Flight>0?"有空中单位。":"未见空中单位。");
+    return ["兵力","目击估计 "+::Math.max(1,n.Total-3)+"–"+(n.Total+3)+" 人",n.Flight>0?"有空中单位":"没看到空中单位"];
 };
+F.uiTroops <- function( p )
+{
+    local f=this.uiForce(p);
+    return f[0]+"　"+f[1]+"。\n"+f[2]+"。";
+};
+// How a side stands towards the company right now: tag colour, tag, value, list group, what it means.
+F.uiTie <- function( fac )
+{
+    if (fac==null) return ["calm","无主","没有势力占据","中立",""];
+    if (!fac.isAlliedWithPlayer()) return ["foe","敌对","敌对","敌对","野外部队会来攻击"];
+    local n=::Math.round(fac.getPlayerRelation());
+    return [n>=70?"pact":"calm",n>=70?"友好":"中立",(n>=70?"友好，":"中立，")+n+" / 100",n>=70?"友好与盟约":"中立","野外部队不会主动攻击"];
+};
+F.uiStance <- function( h )
+{
+    if (h.Route=="necropolis" || !this.isLocation(h) && C.isOwnedByPlayer(this.site(h))) return ["own","己方","你的领地","己方",""];
+    if (!this.occupied(h))
+    {
+        if (h.Kind=="court" && this.signed()) return ["pact","盟约","暗夜密约有效","友好与盟约","可以到王庭议事"];
+        if (h.Kind=="barbarian" && this.on("BarbarianHub"))
+        {
+            local n=this.frontierState().NorthRelation, tag=this.northStanding(n);
+            if (!this.northNeutral()) return ["foe",tag=="血仇"?tag:"敌对",tag+"，"+n+" / 100","敌对","北地人会来攻击"];
+            return [n>=50?"pact":"calm",tag,tag+"，"+n+" / 100",n>=50?"友好与盟约":"中立","可以进营往来"];
+        }
+    }
+    return this.uiTie(::World.FactionManager.getFaction(h.Owner));
+};
+F.TownReason <- "走到城下 1 格内才能用";
+F.SiteReason <- "走到 2 格内才能用";
 F.hasInsider <- function( h )
 {
     return S.isActive() && h!=null && h.Kind=="north" && "Insider" in h && h.Insider==h.Epoch && this.freshHome(h);
@@ -259,7 +336,7 @@ F.uiInsider <- function( row,h,d )
 {
     if (!this.hasInsider(h)) return;
     local ready=this.gateReady(h), spent="GateUsed" in h && h.GateUsed==h.Epoch;
-    local distance=d>1?"请前往主堡。":"";
+    local distance=d>1?this.TownReason:"";
     row.body+="\n腐化内应　"+(spent?"已经调离卫兵，仍可从暗门购物。":ready?"下次攻城时将迟滞后队。":"可从暗门购物，也可令内应迟滞后队一次。");
     this.uiLink(row,"暗门购物","store",h.UID,h,distance!=""?distance:h.Siege?"围城期间暗门封闭。":"");
     if (spent) return;
@@ -287,27 +364,31 @@ F.siteIcon <- function( h )
 F.uiSitesRow <- function( m,h )
 {
     local s=this.site(h);
-    if (s==null || !this.uiKnown(h)) return;
-    local taken=this.occupied(h), state=h.Siege?"围困中":taken?"被占领":h.Frozen?"生产冻结":"正常",owner=::World.FactionManager.getFaction(h.Owner);
-    local count=0;
+    if (s==null || !this.uiKnown(h)) return null;
+    local taken=this.occupied(h), owner=::World.FactionManager.getFaction(h.Owner), tie=this.uiStance(h), count=0, total=h.Children.len();
     foreach (a in h.Children) if (a.Active) ++count;
-    local desc="控制方　"+(owner==null?"无主":owner.getName())+"\n"+state+" · 运作中设施 "+count+" / "+h.Children.len()+"\n"+this.uiTroops(s);
+    local desc="", facts=[["控制方",owner==null?"无主":owner.getName(),""],["关系",tie[2],tie[4]]];
+    if (total>0) facts.push(["设施",total+" 座，"+(count==total?"都在运作":count==0?"全部停工":"其中 "+count+" 座在运作"),""]);
+    facts.push(this.uiForce(s));
     local own=h.Route=="necropolis" || !this.isLocation(h) && C.isOwnedByPlayer(s);
     if (own || this.uiVisible(s))
     {
-        if (!taken && "DefenseLine" in h && h.Kind in this.Lines) desc+="\n驻防　"+this.Lines[h.Kind].Guard[h.DefenseLine][0];
+        if (!taken && "DefenseLine" in h && h.Kind in this.Lines) facts.push(["驻防",this.Lines[h.Kind].Guard[h.DefenseLine][0],""]);
         if (!own && (!h.Frozen || taken && this.guardCount(h)>0)) desc+="\n"+this.assaultPreview(h);
-        if (own) desc+="\n战略储备与战团钱袋分账，冻结资金不可领取。";
-        else if (taken) desc+="\n原主　"+this.houseName(h.Original)+"\n反攻动向　"+(!("Retake" in h)?"未见集结":h.Retake.Party!=""?"复国军正在途中":h.Retake.Warned && h.Reconquest>this.D.Day?"预计第 "+h.Reconquest+" 天出发":"未见集结");
-        else desc+="\n已知动向　"+(h.Plan==null?"未见集结":"正在集结");
+        if (own) facts.push(["资金","战略储备和战团钱袋分账","冻结的资金不能领取"]);
+        else if (taken) facts.extend([["原主",this.houseName(h.Original),""],["反攻",!("Retake" in h)?"没看到集结":h.Retake.Party!=""?"复国军正在途中":h.Retake.Warned && h.Reconquest>this.D.Day?"预计第 "+h.Reconquest+" 天出发":"没看到集结",""]]);
+        else facts.push(["动向",h.Plan==null?"没看到集结":"正在集结",""]);
     }
-    if ("ShortageUntil" in h && this.D.Day<h.ShortageUntil) desc+="\n军械与鞍甲涨价 10%，第 "+h.ShortageUntil+" 天恢复。";
-    if ("RefugeUntil" in h && this.D.Day<h.RefugeUntil) desc+="\n圣廷余部协防至第 "+h.RefugeUntil+" 天。";
+    if ("ShortageUntil" in h && this.D.Day<h.ShortageUntil) facts.push(["物价","军械与鞍甲涨价 10%","第 "+h.ShortageUntil+" 天恢复"]);
+    if ("RefugeUntil" in h && this.D.Day<h.RefugeUntil) facts.push(["协防","圣廷余部协防至第 "+h.RefugeUntil+" 天",""]);
     local trader=s.getFlags().getAsInt("FH_TraderUntil");
     if (own && S.conquestSpec(s).Capital && s.getFlags().has("FH_StableFrom") && this.D.Day>=s.getFlags().getAsInt("FH_StableFrom")+10)
-        desc+=h.Kind=="court"?"\n巢都已稳固。":"\n亡灵驻防　守城战增援 2 名古代亡灵。";
+        facts.push(["亡灵驻防",h.Kind=="court"?"巢都已稳固":"守城战增援 2 名古代亡灵",""]);
     local commanders=this.commanderInfo(h);
-    local loc=this.travelDist(s), row=this.uiLine(m,h.UID,h.Name,state+" · 距离 "+loc+" 格",desc,this.siteIcon(h),loc,99999,this.SideNames[h.Kind]);
+    local loc=this.travelDist(s), row=this.uiLine(m,h.UID,h.Name,this.uiWhere(s),desc,this.siteIcon(h),loc,99999,tie[3]);
+    row.rel=[tie[0],tie[1]];
+    row.flag=h.Siege?"被围困":taken?"被占领":h.Frozen?"停产":"";
+    row.facts=facts;
     if (commanders!="") row.commanders <- commanders;
     if (this.isFrontier(h.Kind)) this.frontierButtons(row,h,s,loc,own);
         else if (h.Kind!="holy") row.art=this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
@@ -319,21 +400,29 @@ F.uiSitesRow <- function( m,h )
         row.market <- stock[1]+" ×"+stock[2]+"　350 克朗\n第 "+trader+" 天离开";
         row.art=this.uiArt("trader");
         this.uiButton(row,"行商交易",@() F.capitalTrade(h,s,trader),stock[1]+" ×"+stock[2]+"，350 克朗。第 "+trader+" 天离开。",
-            h.Siege?"围城中无法交易。":loc>1?"请靠近至 1 格。" : ::World.Assets.getMoney()<350?"克朗不足。":"",h);
+            h.Siege?"围城中无法交易。":loc>1?this.TownReason : ::World.Assets.getMoney()<350?"克朗不足。":"",h);
     }
     if (own) this.uiLink(row,"资源与预留","balances",h.UID,h);
     if (!this.isLocation(h))
     {
-        this.uiButton(row,own?"领地管理":"攻城预览",@() F.travelDist(s)<=1 && C.openSite(s),"",loc>1?"请靠近城镇至 1 格内。":"",h,true);
+        this.uiButton(row,own?"领地管理":"攻城预览",@() F.travelDist(s)<=1 && C.openSite(s),"",loc>1?this.TownReason:"",h,true);
         if (this.hasInsider(h)) this.uiInsider(row,h,loc);
-        else if (this.tolerates(h)) this.uiLink(row,h.Kind=="north"?"军械与坐骑":"御苑与工坊","store",h.UID,h,loc>1?"需前往当地。":"");
+        else this.uiShelves(row,h,loc);
     }
     if (this.signed() && h.Kind=="court") this.uiLink(row,"议事厅","order",h.UID,h);
     if (this.canCourt("market") && this.trickTarget(s)) this.uiLink(row,"侦察与暗算","scheme",s.getID().tostring(),h);
+    return row;
 };
 B.sites <- function( m,w )
 {
-    foreach (h in F.hubs()) F.uiSitesRow(m,h);
+    m.all="全部关系";
+    m.hint="只列出已经发现的据点。方向以战团所在位置为准。";
+    foreach (h in F.hubs())
+    {
+        local row=F.uiSitesRow(m,h);
+        if (row!=null && F.isTribe(h.Kind) && "uiTribeTalk" in F) F.uiTribeTalk(m,h,row);
+    }
+    if ("uiFarKin" in F) F.uiFarKin(m);
     F.uiBlank(m,"还没有发现据点","这里列出贵族主堡、南方城邦和各族营地。\n沿道路走近，看见后就会列在这里。","附近行动","local");
 };
 F.raidBlock <- function( h,a )
@@ -341,53 +430,55 @@ F.raidBlock <- function( h,a )
     if (h==null || !this.freshHome(h) || a==null || !a.Active || this.entity(a.ID)==null) return "这座设施现在不能攻击。";
     if (this.locked(a.UID)) return "已有委托或战事锁定了这里。";
     if (h.Kind=="court" && this.signed() || h.Kind=="holy" && !this.holyAlive()) return "当前关系不允许袭击。";
-    if (h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return "需要亡灵主宰起源并在夜间动手。";
-    if (!this.atBuilding(this.entity(a.ID))) return "请靠近设施至 2 格内。";
+    if (h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0 && (!S.isActive() || ::World.getTime().IsDaytime)) return !S.isActive()?"只有亡灵主宰起源能夜袭这里":this.atBuilding(this.entity(a.ID))?"入夜后才能用":"夜里走到 2 格内才能用";
+    if (!this.atBuilding(this.entity(a.ID))) return !this.isFrontier(h.Kind) && h.Kind!="court" && a.Index==0?"夜里走到 2 格内才能用":this.SiteReason;
     return "";
 };
+// What razing each facility does. One "label|value|note" per line.
 F.FacilityEffects <- {
-    noble_royal_aerie="削减 6 名飞行骑兵守军（5 贵族飞马骑士 + 1 皇家狮鹫骑士），并拦截发往圣廷的空运。启用飞行时，首毁获 1–2 只皇家飞马/狮鹫坐骑（亡灵起源获残骸）。",
-    noble_warhorse_stud="切断战马补给，阻止野外骑士重骑与飞行骑兵编组出动。",
-    noble_armory_foundry="切断守军护甲自动修复与精锐军械供给，暂停主堡高级骑兵出征。",
-    noble_levy_manor="削减 5 名主堡守军（4 重步兵 + 1 戟兵），并将守军补员速度减半。",
-    southern_eagle_spire="削减 3 名城邦巨鹰射手守军，并停办竞技场巨鹰局。启用飞行时，首毁获 1–2 只沙漠巨鹰/黄金巨鹰坐骑（亡灵起源获残骸）。",
-    southern_serpent_menagerie="切断蛇驼补给，阻止南方骑兵编组出动，并停办竞技场猛兽局。",
-    southern_alchemy_works="削减 3 名炮兵守军（1 臼炮 + 2 工程师），暂停火炮编组与炼金坊材料兑换。",
-    southern_spice_oasis="削减 5 名主城守军（2 征召兵 + 3 负债者），切断香料金产出。",
-    goblin_court_nest_bat="削减 5 名王庭守军（1 地精猎空蝠骑 + 2 地精暗洞蝠骑手 + 2 地精伏击者）并阻止大萨满战中召蝠；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
-    goblin_court_nest_wolf="削减 6 名王庭守军（3 狼骑 + 3 地精伏击者）；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
-    goblin_court_nest_spider="削减 8 名王庭守军（2 蛛骑 + 3 暗洞巨蛛 + 3 地精伏击者）；绿皮天灾期按序削减本轮剩余强度 8% / 8% / 4%。",
-    "crusader_hub.pegasus_sanctuary":"切断圣廷飞马/狮鹫补给；启用飞行时，首毁获 1–2 只圣廷飞马/狮鹫坐骑（亡灵起源获残骸）。",
-    "crusader_hub.consecration_forge":"切断祝圣军械与护甲修复，阻止圣廷飞行骑兵大队出动。",
-    "crusader_hub.inquisition_abbey":"削减 4 名苦修僧侣守军，切断狂热产出与圣殿骑士补员。",
-    barbarian_mammoth_pen="削减 4 名守军（含猛犸与冰霜巨魔），令霜鬃大汗与猛犸骑手全员失骑；首毁保底获 1 头冻原猛犸坐骑，每次拆毁另获猛犸象牙；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
-    barbarian_frost_aerie="削减 4 名守军，令守军与外派寒岭鹰骑/巨鹰全员降格为步战掷斧手；每次拆毁获 2 份寒岭霜羽；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
-    barbarian_war_totem="削减 4 名守军（2 破铁者 + 2 战歌者），切断部众日产与储备金；北地关系 −15；野蛮人入侵期按序削减剩余强度 8% / 8% / 4%。",
-    bloodfang_boar_pen="削减 4 名战猪骑手守军，令铁颚督军与血牙重骑全员失骑；血牙部威慑 +8。",
-    bloodfang_rock_pit="削减 4 名守军（1 岩石巨魔 + 3 狂战士），停止岩石巨魔外派与补充；血牙部威慑 +8。",
-    bloodfang_forge="削减 4 名守军（4 兽人战士），每次拆毁获 1 块黑铁粗铸锭；停产期间暂停血牙营外换铁；血牙部威慑 +8。",
-    mirefang_wyvern_nest="削减 4 名守军（2 野生双足飞龙 + 2 兽人翼袭手），令腐鳞龙酋失骑且飞龙单位全员降格为步战兽人；每次拆毁获 1 份飞龙鳞片并暂停飞龙巢材交换；腐鳞威慑 +8。",
-    mirefang_bog_pit="削减 4 名守军（1 锁链沼泽巨魔 + 3 兽人战士），停止沼泽巨魔外派与补充；腐鳞威慑 +8。",
-    mirefang_totem="削减 4 名守军（1 萨满 + 3 狂战士），停止萨满外派，并消除守军战前巫骨图腾机关；腐鳞威慑 +8。",
-    skullsplitter_pit="削减 4 名守军（1 铁疤狂暴巨兵 + 3 赤疤剥皮手），消除守军战前狂战赤菇机关；每次拆毁获 1 份狂战赤菇；赤疤威慑 +8。",
-    skullsplitter_boar_pen="削减 4 名赤疤狂猪掠骑守军，令本营与外派狂猪掠骑全员失骑降格为赤疤剥皮手；赤疤威慑 +8。",
-    skullsplitter_slag="削减 4 名赤疤剥皮手守军，切断每日 200 克朗战略储备金产出；赤疤威慑 +8。",
-    undead_siphon_obelisk="削减 4 名守军（2 死灵学者 + 2 古代军团士兵），停止古代祭司与死灵领主外派，并令古帝守战召唤次数由 2 次降至 1 次；亡灵天灾期粉碎或虹吸完成削减本轮剩余强度 12%。",
-    undead_legion_foundry="削减 8 名精锐守军（6 古代仪仗兵 + 2 古代十夫长），外派的古代仪仗兵与持长柄的古代资深老兵半数降格为古代军团士兵；每次拆毁获 1 份黑石冥金残片。",
-    undead_chariot_ossuary="削减 4 名守军（2 石像鬼 + 2 骑骸骨战马的古代仪仗兵），令征服者与军团长/百夫长全员失骑；每次拆毁获 1 份黑石冥金残片。"
+    noble_royal_aerie="守军|主堡少 6 名飞行骑兵|贵族飞马骑士 5、皇家狮鹫骑士 1\n补给|截断发往圣廷的空运\n首次拆毁|1–2 只皇家飞马或狮鹫|启用飞行时才有，亡灵起源得到残骸",
+    noble_warhorse_stud="补给|战马断供\n敌军|野外不再出动重骑和飞行骑兵",
+    noble_armory_foundry="守军|护甲不再自动修复，精锐断了军械\n敌军|主堡暂停派出高级骑兵",
+    noble_levy_manor="守军|主堡少 5 人|重步兵 4、戟兵 1\n补员|主堡守军补员速度减半",
+    southern_eagle_spire="守军|城邦少 3 名巨鹰射手\n竞技场|巨鹰局停办\n首次拆毁|1–2 只沙漠巨鹰或黄金巨鹰|启用飞行时才有，亡灵起源得到残骸",
+    southern_serpent_menagerie="补给|蛇驼断供\n敌军|南方骑兵编组不再出动\n竞技场|猛兽局停办",
+    southern_alchemy_works="守军|城邦少 3 名炮兵|臼炮 1、工程师 2\n敌军|火炮编组暂停\n兑换|炼金坊材料兑换暂停",
+    southern_spice_oasis="守军|主城少 5 人|征召兵 2、负债者 3\n产出|香料金断绝",
+    goblin_court_nest_bat="守军|王庭少 5 人|地精猎空蝠骑 1、地精暗洞蝠骑手 2、地精伏击者 2\n首领|大萨满战中不能召蝠\n天灾|绿皮天灾强度减少|按拆毁顺序，减去本轮剩余强度的 8%、8%、4%",
+    goblin_court_nest_wolf="守军|王庭少 6 人|狼骑 3、地精伏击者 3\n天灾|绿皮天灾强度减少|按拆毁顺序，减去本轮剩余强度的 8%、8%、4%",
+    goblin_court_nest_spider="守军|王庭少 8 人|蛛骑 2、暗洞巨蛛 3、地精伏击者 3\n天灾|绿皮天灾强度减少|按拆毁顺序，减去本轮剩余强度的 8%、8%、4%",
+    "crusader_hub.pegasus_sanctuary":"补给|圣廷飞马和狮鹫断供\n首次拆毁|1–2 只圣廷飞马或狮鹫|启用飞行时才有，亡灵起源得到残骸",
+    "crusader_hub.consecration_forge":"补给|祝圣军械断供，护甲不再修复\n敌军|圣廷飞行骑兵大队不再出动",
+    "crusader_hub.inquisition_abbey":"守军|少 4 名苦修僧侣\n补给|狂热断产，圣殿骑士不再补员",
+    barbarian_mammoth_pen="守军|少 4 人|其中有猛犸和冰霜巨魔\n敌军|霜鬃大汗与猛犸骑手全部失去坐骑\n首次拆毁|必得 1 头冻原猛犸坐骑\n每次拆毁|猛犸象牙\n关系|北地关系 −15\n天灾|野蛮人入侵强度减少|按拆毁顺序，减去本轮剩余强度的 8%、8%、4%",
+    barbarian_frost_aerie="守军|少 4 人\n敌军|寒岭鹰骑和巨鹰降为步战掷斧手|守军和外派队伍都算\n每次拆毁|2 份寒岭霜羽\n关系|北地关系 −15\n天灾|野蛮人入侵强度减少|按拆毁顺序，减去本轮剩余强度的 8%、8%、4%",
+    barbarian_war_totem="守军|少 4 人|破铁者 2、战歌者 2\n产出|部众和储备金断绝\n关系|北地关系 −15\n天灾|野蛮人入侵强度减少|按拆毁顺序，减去本轮剩余强度的 8%、8%、4%",
+    bloodfang_boar_pen="守军|少 4 名战猪骑手\n敌军|铁颚督军与血牙重骑全部失去坐骑\n威慑|血牙部 +8",
+    bloodfang_rock_pit="守军|少 4 人|岩石巨魔 1、狂战士 3\n敌军|岩石巨魔不再外派和补充\n威慑|血牙部 +8",
+    bloodfang_forge="守军|少 4 名兽人战士\n每次拆毁|1 块黑铁粗铸锭\n兑换|停产期间，血牙部不换铁\n威慑|血牙部 +8",
+    mirefang_wyvern_nest="守军|少 4 人|野生双足飞龙 2、兽人翼袭手 2\n敌军|腐鳞龙酋失去坐骑，飞龙单位降为步战兽人\n每次拆毁|1 份飞龙鳞片\n兑换|飞龙巢材交换暂停\n威慑|腐鳞毒沼氏族 +8",
+    mirefang_bog_pit="守军|少 4 人|锁链沼泽巨魔 1、兽人战士 3\n敌军|沼泽巨魔不再外派和补充\n威慑|腐鳞毒沼氏族 +8",
+    mirefang_totem="守军|少 4 人|萨满 1、狂战士 3\n敌军|萨满不再外派\n机关|守军没有战前巫骨图腾\n威慑|腐鳞毒沼氏族 +8",
+    skullsplitter_pit="守军|少 4 人|铁疤狂暴巨兵 1、赤疤剥皮手 3\n机关|守军没有战前狂战赤菇\n每次拆毁|1 份狂战赤菇\n威慑|赤疤狂战群 +8",
+    skullsplitter_boar_pen="守军|少 4 名赤疤狂猪掠骑\n敌军|狂猪掠骑全部失去坐骑，降为赤疤剥皮手|本营和外派队伍都算\n威慑|赤疤狂战群 +8",
+    skullsplitter_slag="守军|少 4 名赤疤剥皮手\n产出|每天少 200 克朗战略储备金\n威慑|赤疤狂战群 +8",
+    undead_siphon_obelisk="守军|少 4 人|死灵学者 2、古代军团士兵 2\n敌军|古代祭司和死灵领主不再外派\n首领|古帝守战召唤由 2 次减为 1 次\n天灾|亡灵天灾剩余强度 −12%|粉碎或虹吸完成时结算",
+    undead_legion_foundry="守军|少 8 名精锐|古代仪仗兵 6、古代十夫长 2\n敌军|半数外派精锐降为古代军团士兵|古代仪仗兵，和持长柄的古代资深老兵\n每次拆毁|1 份黑石冥金残片",
+    undead_chariot_ossuary="守军|少 4 人|石像鬼 2、骑骸骨战马的古代仪仗兵 2\n敌军|征服者与军团长、百夫长全部失去坐骑\n每次拆毁|1 份黑石冥金残片"
 };
 F.uiChild <- function( m,h,a )
 {
     local p=this.entity(a.ID);
     if (p==null || !p.isDiscovered() && !this.uiVisible(p) && !(h.Kind=="court" && this.signed()) && !h.Frozen) return;
     if (h.Kind=="undead" && this.obelisk(a.UID)!=null) return this.uiWell(m,this.obelisk(a.UID));
-    local def=this.Facilities[h.Kind][a.Index], status=a.Active?"正常":a.Job==null?"等待工兵":a.Job.Due==0?"工兵在途":"施工至第 "+a.Job.Due+" 天";
-    local body=h.Name+"\n"+status+"\n每日产出";
-    foreach (key,n in def.Income) body+="\n"+this.PoolTitles[key]+"　"+this.uiAmount(key,n);
-    if (def.Gold>0) body+="\n战略储备　"+def.Gold+" 克朗";
-    if (def.Role in this.FacilityEffects) body+="\n\n拆毁回报\n"+this.FacilityEffects[def.Role];
-    body+="\n\n"+(h.Kind=="court"?"物资送抵王庭后才可动用。":"失去此地会中断相应的产出与补员。")+"受损后只能由工兵修复，抵达后需2至5天完成重建。";
-    local row=this.uiLine(m,a.UID,def.Name,status,body,a.Active?"sites":"construction",this.travelDist(p),a.Job==null?99999:a.Job.Due,this.SideNames[h.Kind]);
+    local def=this.Facilities[h.Kind][a.Index], status=a.Active?"正常运作":a.Job==null?"等工兵来修":a.Job.Due==0?"工兵在路上":"修到第 "+a.Job.Due+" 天", income="", tie=this.uiStance(h);
+    foreach (key,n in def.Income) income+=(income==""?"":"、")+this.PoolTitles[key]+" "+this.uiAmount(key,n);
+    if (def.Gold>0) income+=(income==""?"":"、")+"战略储备 "+def.Gold+" 克朗";
+    local facts=[["所属",h.Name,""],["状态",status,""],["每日产出",income==""?"没有":income,h.Kind=="court"?"送到王庭以后才能动用":""],["被毁以后","产出中断，不再补员","工兵抵达后，2 至 5 天修好"]];
+    local row=this.uiLine(m,a.UID,def.Name,status+" · "+this.uiWhere(p),"",a.Active?"sites":"construction",this.travelDist(p),a.Job==null?99999:a.Job.Due,tie[3]);
+    row.rel=[tie[0],tie[1]];
+    row.facts=facts;
+    if (def.Role in this.FacilityEffects) row.sheets <- [["概况",facts],["拆毁回报",this.uiFacts(this.FacilityEffects[def.Role])]];
     this.uiLocate(row,p.getTile());
     this.uiButton(row,h.Kind!="court" && !this.isFrontier(h.Kind) && a.Index==0?"夜袭":"攻击设施",@() F.raidBlock(h,a)=="" && F.startRaid(a.UID),
         "攻击"+def.Name+"会进入实战，可能招致报复。获胜后破坏设施，中断补给。",this.raidBlock(h,a),h,true);
@@ -440,7 +531,7 @@ F.uiMovement <- function( m,uid,obs )
         }
         desc+="\n"+this.uiTroops(p);
     }
-    local row=this.uiLine(m,uid,label,status+" · "+obs.Target,desc,faded?"expired":obs.State=="returning"?"returning":"supply",faded?9999:d,obs.Time/24+1,obs.Side);
+    local row=this.uiLine(m,uid,label,status+(faded?"":" · "+this.uiBearing(tile))+" · 去"+obs.Target,desc,faded?"expired":obs.State=="returning"?"returning":"supply",faded?9999:d,obs.Time/24+1,obs.Side);
     if (faded) return;
     this.uiLocate(row,tile,"第 "+(obs.Time/24)+" 天目击 · "+label);
     if (!tracked) return;
@@ -452,7 +543,7 @@ F.uiMovement <- function( m,uid,obs )
     }
     else if (g.PatrolRole=="" && g.Kind!="escort")
         this.uiButton(row,"截击",@() F.uiVisible(F.liveGroup(uid)) && F.intercept(uid),
-            "对"+label+"发动截击。战斗会造成真实伤亡，未夺得的货物不会入库。",d>2?"靠近队伍至 2 格内才能截击。":this.locked(uid)?"该队伍已被委托锁定。":"",h,true);
+            "对"+label+"发动截击。战斗会造成真实伤亡，未夺得的货物不会入库。",d>2?this.SiteReason:this.locked(uid)?"该队伍已被委托锁定。":"",h,true);
 };
 B.units <- function( m,w )
 {
@@ -495,17 +586,20 @@ F.uiTown <- function( m,s,near )
             if (f.getAsInt("ConquestNextTrade")>this.D.Day) body+="\n下次贸易提升最早第 "+f.getAsInt("ConquestNextTrade")+" 天";
         }
     }
-    if (h!=null && !own) body+="\n"+this.uiTroops(s);
-    local row=this.uiLine(m,"town."+uid,s.getName(),"城镇 · 距离 "+d+" 格",body,h!=null?this.siteIcon(h):own?"sites":"siege",d,99999,"城镇");
+    local tie=own?["own","己方","你的领地","",""]:h!=null?this.uiStance(h):this.uiTie(::World.FactionManager.getFaction(owner));
+    local row=this.uiLine(m,"town."+uid,s.getName(),"城镇 · "+this.uiWhere(s),body,h!=null?this.siteIcon(h):own?"sites":"siege",d,99999,"城镇");
+    row.rel=[tie[0],tie[1]];
+    row.facts=[["关系",tie[2],tie[4]]];
+    if (h!=null && !own) row.facts.push(this.uiForce(s));
     this.uiButton(row,title,function()
     {
         local target=F.entity(uid);
         if (target==null || F.travelDist(target)>1 || C.ownerID(target)!=owner || target.getFlags().getAsInt("FH_Epoch")!=epoch) return false;
         return C.openSite(target);
-    },"",d>1?"请靠近城镇至 1 格内。":"",h,true);
+    },"",d>1?this.TownReason:"",h,true);
     if (h!=null && spec.Capital) this.uiLink(row,"治理与专精","rule",h.UID,h);
     if (this.hasInsider(h)) this.uiInsider(row,h,d);
-    else if (h!=null && this.tolerates(h)) this.uiLink(row,h.Kind=="south"?"御苑与工坊":"军械与坐骑","store",h.UID,h,d>1?"请前往当地。":"");
+    else if (h!=null) this.uiShelves(row,h,d);
     if (near && "townHasSmith" in this && this.townHasSmith(s) && (this.on("OrcHub") || S.countItems("misc.orc_black_iron_ingot")>0))
         this.uiLink(row,"黑铁改兵","ironRefit",uid.tostring(),h,this.townSmithReady(s)?"":"需与城镇非敌对且未受围困。");
     if (h!=null && this.jobActive()==null) this.uiLink(row,"当地委托","jobs",h.UID,h);
@@ -528,8 +622,8 @@ F.uiPatrol <- function( m,p )
     local hire=S.retinueHireStatus();
     desc+="\n"+S.retinueHireText(hire);
     desc+="\n当前名额　"+this.RetinueRegistry.list().len()+" / "+this.RetinueRegistry.limit();
-    local row=this.uiLine(m,"ret."+id,p.getName(),"随军 · "+d+" 格 · "+(isFollowing?"已出征":S.retinueHireWait()>0?"冷却中":"可征调"),desc,"military",d,free?r.Until:99999,"随军");
-    local block=d>2?"请靠近队伍至 2 格内。":!isFollowing && hire.Block!=""?hire.Block:!isFollowing && (S.get("Reserve")<1 || ::World.Assets.getMoney()<300)?"需要 300 克朗和 1 防腐尸骸。":"";
+    local row=this.uiLine(m,"ret."+id,p.getName(),"随军 · "+this.uiWhere(p)+" · "+(isFollowing?"已出征":S.retinueHireWait()>0?"冷却中":"可征调"),desc,"military",d,free?r.Until:99999,"随军");
+    local block=d>2?this.SiteReason:!isFollowing && hire.Block!=""?hire.Block:!isFollowing && (S.get("Reserve")<1 || ::World.Assets.getMoney()<300)?"需要 300 克朗和 1 防腐尸骸。":"";
     this.uiButton(row,isFollowing?"归建":"随军出征",function()
     {
         local a=F.entity(id);
@@ -556,7 +650,7 @@ B["local"] <- function( m,w )
         local h=F.getHub("court");
         if (h!=null && F.atBuilding(F.site(h)) && (F.signed() || h.Route=="necropolis" || "Invited" in F.D.Court && F.D.Court.Invited || F.canRequestAudience()))
         {
-            local row=F.uiLine(m,h.UID,h.Name,"王庭 · 距离 "+F.travelDist(F.site(h))+" 格","在此与三巢议事，或查看领地。","capital_court");
+            local row=F.uiLine(m,h.UID,h.Name,"王庭 · "+F.uiWhere(F.site(h)),"在此与三巢议事，或查看领地。","capital_court");
             F.uiLink(row,"王庭议事厅","order",h.UID,h);
         }
     }
@@ -568,6 +662,15 @@ B["local"] <- function( m,w )
 };
 B.allies <- function( m,w )
 {
+    m.all="全部事务";
+    if (F.courtOpen())
+    {
+        local banner=m.banner, hall=F.uiArt("hall");
+        F.uiCourt(m);
+        foreach (r in m.rows) { r.group="王庭"; if (r.art=="") r.art=hall; }
+        m.banner=banner;
+        m.hint="攻下的城镇和随军队伍也列在这一页。";
+    }
     foreach (s in C.getOwnedSettlements()) F.uiTown(m,s,false);
     local h=F.getHub("court");
     if (h!=null && h.Route=="necropolis")
@@ -601,7 +704,7 @@ F.BranchBrief <- {
 F.uiBranch <- function( m,h,s,key )
 {
     local f=s.getFlags(), old=f.get("ConquestUpgrade"), set=old==key, cost=old==null?0:20;
-    local d=this.Upgrades[key],n=this.travelDist(s), block=n>this.buildingReach(s)?"请先到达城下。":set?"当前正在使用这一专精。":old!=null && h.Kind!="court"?"此城已经选择专精。":cost>S.get("Reserve")?"防腐尸骸不足。":"";
+    local d=this.Upgrades[key],n=this.travelDist(s), block=n>this.buildingReach(s)?(this.buildingReach(s)>1?this.SiteReason:this.TownReason):set?"当前正在使用这一专精。":old!=null && h.Kind!="court"?"此城已经选择专精。":cost>S.get("Reserve")?"防腐尸骸不足。":"";
     local row=this.uiLine(m,key,d[0],(set?"当前专精":"改造费　"+cost+" 防腐尸骸"),this.BranchBrief[key]+"\n巡逻队　"+this.UndeadPatrol[key][0]+"\n失守后停产，专精效果终止。",key,n);
     if (set) row.body+="\n下次交付　"+this.uiWhen(f.getAsInt("FH_NextWorkshop"));
     row.art=this.isFrontier(h.Kind)?this.frontArt(h.Kind):this.uiArt(h.Kind+(::World.getTime().IsDaytime?"_day":"_night"));
@@ -613,18 +716,4 @@ B.rule <- function( m,w )
 {
     local h=F.getHub(w.Object),s=F.site(h),spec=S.conquestSpec(s);
     if (spec.Capital) foreach (key in spec.Upgrades) F.uiBranch(m,h,s,key);
-};
-B.history <- function( m,w )
-{
-    for (local i=F.D.MissionLog.len()-1;i>=0;--i)
-    {
-        local n=F.D.MissionLog[i];
-        F.uiLine(m,"event."+i,"第 "+n.Day+" 天 · 战报",n.Message,n.Message,"intel");
-    }
-    foreach (uid,j in F.D.Cases) if (j.Stage=="closed" && (j.Announced || j.Active))
-    {
-        local r=F.uiLine(m,uid,j.Name+" · "+(j.Night?"无灯夜":"灯下点名"),"第 "+j.ClosedDay+" 天结案",F.lampOutcome(j),"bowl");
-        if (j.CampUntil>F.lampHours() && F.entity(j.KnownSite)!=null) F.uiLocate(r,F.entity(j.KnownSite).getTile(),"目击地点",false);
-    }
-    F.uiBlank(m,"还没有战报","战区通知和已结的案子会留在这里。\n通知最多保留 40 条。","当前威胁","news");
 };

@@ -41,7 +41,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
             }
             local function display(page,key="")
             {
-                if (F.Window==null && !F.openPanel(null,"front")) throw "open";
+                if (F.Window==null && !F.openPanel(null,"sites")) throw "open";
                 if (!F.windowPage(page,page,key,"",false)) throw "no page "+page;
                 return F.displayWindow();
             }
@@ -153,7 +153,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_reforged", ">mod_pale_sovereign
                 F.wildDistance=@(a,b) null;
                 c.ok(!F.dispatchTribalGuide(src,g,other) && g.Destination!=other.ID,"unreachable still blocked");
                 F.wildDistance=path;
-                local m=display("front"), id="guide."+g.UID+"."+other.UID, a=find(m,id,"改道");
+                local m=display("sites"), id="guide."+g.UID+"."+other.UID, a=find(m,id,"改道");
                 c.ok(a!=null,"remote overview "+F.guideBlock(src,g,other));
                 local z=F.frontierState(), key="s"+start.getID();
                 z.Scout[key]=d.Day;click(a);

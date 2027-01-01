@@ -47,12 +47,23 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 model=F.uiDispatch([a.Token,a.Version,"help",""]);
                 model=F.uiDispatch([a.Token,a.Version,"back",""]);
                 c.ok(model.page=="news" && !model.guide,"back");
-                foreach (page in ["sites","units","local","allies","history"])
+                foreach (page in ["sites","units","jobs","local","allies"])
                 {
                     model=F.uiDispatch([a.Token,a.Version,"tab",page]);
                     c.eq(model.page,page,"tab "+page);
                     c.ok(model.rows.len()>0 || model.empty!="" && "blank" in model && model.blank.page in F.WindowBuilders,"empty notice");
                 }
+                // The to-do button lists only what is urgent, soonest first. Old reports stay behind their filter.
+                F.report("warning",h,s,F.D.Day+3);
+                F.D.MissionLog.push({Day=1,Message="旧战报"});
+                model=F.uiDispatch([a.Token,a.Version,"todo",""]);
+                c.ok(model.page=="news" && model.todo>0 && model.filter==F.NewsGroups.todo && model.order==2,"to-do filter");
+                c.eq(model.rows.filter(@(_,r) r.group==F.NewsGroups.todo).len(),model.todo,"to-do rows");
+                c.ok(model.later==F.NewsGroups.old && model.rows.top().group==F.NewsGroups.old,"old reports");
+                // A page opened from a tab keeps that tab lit.
+                F.uiDispatch([a.Token,a.Version,"tab","sites"]);
+                F.windowPage("facilities","设施",h.UID);
+                c.eq(F.displayWindow().tab,"sites","lit tab");
                 // Esc closes a top-level tab and leaves a child page one step at a time.
                 model=F.uiDispatch([a.Token,a.Version,"tab","sites"]);
                 c.eq(model.level,0,"tabs leave no steps");

@@ -91,19 +91,20 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                     c.ok(F.cancelAgreement(j.UID),"release job");
                     user.setPos(F.site(n).getPos());
                     D.Tourney.Marks=21;
-                    foreach (key in ["tickets","games","store","sites","facilities"])
+                    foreach (key in ["tickets","jobs","store","sites","facilities"])
                     {
                         local model=open(key,n.UID);
                         c.ok(model.rows.len()>0,key);
                     }
-                    local g=open("games");
-                    c.eq(g.rows[0].id,"duel","duel top");
-                    local reg=click(g,0,0);
+                    local g=open("jobs"), duel=-1;
+                    foreach (i,r in g.rows) if (r.id=="duel") duel=i;
+                    c.ok(duel>=0 && g.rows[duel].group=="皇家比武","duel listed");
+                    local reg=click(g,duel,0);
                     c.ok(reg.rows.len()>1 && reg.page=="lineup","roster");
                     reg=click(reg,1,0);
                     c.eq(F.Window.Picks.len(),1,"one pick");
                     c.eq(reg.rows[0].cmds[0].disabled,"","entry open");
-                    c.ok(F.windowInput([reg.token,reg.version,"back",""]).page=="games","back");
+                    c.ok(F.windowInput([reg.token,reg.version,"back",""]).page=="jobs","back");
                     user.setPos(F.site(s).getPos());
                     s.NightTrade <- s.Epoch;
                     c.ok(open("store",s.UID).rows.len()>1,"gardens");
