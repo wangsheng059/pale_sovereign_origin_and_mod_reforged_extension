@@ -306,7 +306,7 @@ pub(super) fn add_movement_actions(
     has_ranged_shot_now: bool,
     sw_ap_c: i16,
     min_foe_d: i32,
-) {
+) -> Vec<CandidateAction> {
     let CandidateContext {
         b,
         uid,
@@ -322,6 +322,9 @@ pub(super) fn add_movement_actions(
         engaged_allies_pre,
         ..
     } = *ctx;
+    // Return conditional alternatives separately, so existing defenses and
+    // holding position remain eligible on otherwise passive player roots.
+    let mut flank_strikes = Vec::new();
 
     let enemy_has_corpse_user = foes.iter().any(|&fi| {
         let e = &b.actors[fi];
@@ -2219,8 +2222,28 @@ pub(super) fn add_movement_actions(
                         let is_imm_lethal_sa = || -> bool {
                             fe.hp <= 22 || expected_damage_against(b, uid, fi, &pri).0 >= fe.hp as f32
                         };
-                        if pre_spw_screen_t && !is_imm_lethal_sa() {
-                            continue;
+                        let flank = pre_spw_screen_t && !is_imm_lethal_sa();
+                        if flank {
+                            // A screened two-tile blow on an already acted foe can be
+                            // compared with yielding. Do not step into the spear lane,
+                            // leave high ground, or occupy a foe's control zone.
+                            if !ctx.is_wide_enum || b.is_mirror || uid != b.live_root_uid as usize
+                                || side != 0 || a.enemy_reply || a.is_chief() || a.is_airborne()
+                                || pri.is_ranged || pri.max_r != 2 || df != 2 || fe.is_turn_done == 0
+                                || fe.morale == MORALE_FLEEING || dz > 0 || t_lvl < cur_lvl
+                                || harmful_ground(b, &a, t) || b.tile_breaks_allied_lone_wolf(uid, t)
+                                || crate::policy::spearwall::in_reserved_spearwall_lane(b, uid, t, foes)
+                                || !b.map.neighbors[tu].iter().any(|&n| {
+                                    if n < 0 || (b.map.levels[n as usize] - t_lvl).abs() > 1 { return false; }
+                                    let j = b.occ_actor[n as usize];
+                                    if j < 0 || j as usize == uid { return false; }
+                                    let ally = &b.actors[j as usize];
+                                    ally.side == side && ally.alive_on_map() && !ally.non_combatant()
+                                        && !ally.is_ranged() && !ally.is_stunned() && a.same_layer(ally)
+                                        && ally.morale != MORALE_FLEEING
+                                }) {
+                                continue;
+                            }
                         }
                         let sa_ev_adj = if !pri.is_ranged && my_zoc == 0 && dz >= 1 && !standing_in_fire {
                             let tr_sa = crate::policy::eval_zoc_entry_trade_ev_rs(
@@ -2255,7 +2278,7 @@ pub(super) fn add_movement_actions(
                                 continue;
                             }
                             let (unact2_sa, pend2_sa) = reach2_tile_turn_exposure(b, uid, t, foes);
-                            if b.round <= 2 && engaged_allies_pre == 0 && unact2_sa > 0 {
+                            if (flank || b.round <= 2 && engaged_allies_pre == 0) && unact2_sa > 0 {
                                 continue;
                             }
                             let dst_aoe_sa = enemy_aoe_reach2_exposure_penalty(b, uid, t, foes);
@@ -2488,7 +2511,12 @@ pub(super) fn add_movement_actions(
                             - if is_pinned_flee_roadblock { 18.0 } else { 0.0 }
                             - (dz as f32) * if a.has_shield() { 3.0 } else { 10.0 }
                             - (mv_ap as f32) * 1.5;
-                        step_atk_items.push((sc_sa - ally_corpse_tiebreak(b.corpse_tile[tu]), t, fi as i16, premature_wait_sa));
+                        let score = sc_sa - ally_corpse_tiebreak(b.corpse_tile[tu]);
+                        if flank {
+                            flank_strikes.push((score, t, fi as i16, pri_slot_idx));
+                        } else {
+                            step_atk_items.push((score, t, fi as i16, premature_wait_sa));
+                        }
                     }
                 }
                 }
@@ -4078,4 +4106,11 @@ pub(super) fn add_movement_actions(
     {
         push_cand_dedup(alts, CandidateAction::new(HOLD_PASS_KIND, a.tile, -1, 36));
     }
+    if flank_strikes.is_empty() || alts.iter().any(|c| !matches!(c.kind, 1 | HOLD_PASS_KIND)) {
+        return Vec::new();
+    }
+    flank_strikes.sort_by(|x,y| y.0.total_cmp(&x.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
+    flank_strikes.into_iter().take(2).map(|(_, tile, foe, slot)| {
+        CandidateAction::with_slot(STEP_AND_ATTACK_KIND, slot.map_or(-1, |i| i as i8), tile, foe, 70)
+    }).collect()
 }

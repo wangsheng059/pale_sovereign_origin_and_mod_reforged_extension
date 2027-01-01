@@ -570,6 +570,45 @@ fn test_g91_spearwall_four_part_synergy() {
 }
 
 #[test]
+fn test_g91_pending_wall_allows_a_supported_polearm_flank_but_keeps_the_front_clear() {
+    let mut pole = g91_actor(101, 0, 6, 8);
+    pole["pAp"] = json!(5);
+    pole["pMaxR"] = json!(2);
+    pole["skSlots"] = json!([["actives.strike",5,12,1,2,5,9]]);
+    pole["skTgtOk"] = json!({"actives.strike":[]});
+    let mut spear = g91_actor(102, 0, 7, 6);
+    spear["canSpw"] = json!(true);
+    spear["skSlots"] = json!([["actives.thrust",4,10,1,1,0,9],["actives.spearwall",4,30,0,0,0,8]]);
+    let mut foe = g91_actor(201, 1, 10, 8);
+    foe["turnDone"] = json!(1);
+    foe["ap"] = json!(0);
+    let data = g91_payload(vec![pole, spear, g91_actor(103,0,7,8), g91_actor(104,0,7,9), foe],
+                           vec![], 1, 101, vec![101,103,104,102]);
+    let (mut b, uid) = parse_live_public_json(&data, 9146).unwrap();
+    b.active_uid = uid as i16;
+    let flank = tile_at(&b,8,9);
+    let lane = tile_at(&b,8,7);
+    let diagonal = tile_at(&b,8,8);
+    assert!(is_pre_spearwall_forward_screen_hex(&b,uid,flank,&[4]));
+    assert_eq!(b.map.tile_dist(b.actors[1].tile,lane),1);
+    assert!(b.map.tile_dist(b.actors[1].tile,flank)>1);
+    let menu = generate_candidates_rs(&b,uid,32);
+    let strike = menu.iter().find(|c| c.kind==STEP_AND_ATTACK_KIND && c.dest_tile==flank)
+        .unwrap_or_else(|| panic!("missing two-tile strike: {menu:?}"));
+    assert!(menu.iter().any(|c| c.kind==WAIT_KIND));
+    assert!(menu.iter().any(|c| c.kind==HOLD_PASS_KIND));
+    assert!(!menu.iter().any(|c| c.kind==STEP_AND_ATTACK_KIND && c.dest_tile==lane));
+    let mut after = b.clone();
+    assert_eq!(execute_candidate_rs(&mut after, uid, strike, REGIME_NO_FALLBACK), 1);
+    assert_eq!((after.actors[uid].tile,after.actors[uid].ap),(flank,0));
+    // A foe still able to act does not qualify for this exception.
+    b.actors[4].is_turn_done=0;
+    b.actors[4].ap=9;
+    assert!(!generate_candidates_rs(&b,uid,32).iter().any(|c|
+        c.kind==STEP_AND_ATTACK_KIND && (c.dest_tile==flank || c.dest_tile==diagonal)));
+}
+
+#[test]
 fn test_g91_fcand35_spearwall_parity_and_antisym() {
     // Exact 180-degree point-symmetric board around (8.5, 6):
     // Side 0: bro0 at (6,6), spw0 at (7,6) [d(spw0, spw1)=3, kill-zone=(8,6)]

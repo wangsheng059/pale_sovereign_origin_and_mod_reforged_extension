@@ -274,3 +274,26 @@ pub fn is_pre_spearwall_forward_screen_hex(
     }
     false
 }
+
+/// A flank is not part of a pending wall just because it is closer to a
+/// distant enemy. Keep the adjacent ring and every shortest approach on
+/// the spearman's layer open, including paths from an already acted foe.
+pub(super) fn in_reserved_spearwall_lane(
+    b: &FlatBattleState, uid: usize, tile: i16, foes: &[usize],
+) -> bool {
+    let a = &b.actors[uid];
+    (0..b.n_actors).any(|ally| {
+        if !is_ready_pre_spearwall_ally(b, uid, a.side, ally) { return false; }
+        let spearman = &b.actors[ally];
+        if !a.same_layer(spearman) { return false; }
+        let offset = b.map.tile_dist(spearman.tile, tile);
+        if offset <= 1 { return true; }
+        if offset >= 4 { return false; }
+        foes.iter().any(|&i| {
+            let enemy = &b.actors[i];
+            if !spearman.same_layer(enemy) || !is_unengaged_melee_foe(b, i) { return false; }
+            let distance = b.map.tile_dist(spearman.tile, enemy.tile);
+            distance <= 4 && distance == offset + b.map.tile_dist(tile, enemy.tile)
+        })
+    })
+}

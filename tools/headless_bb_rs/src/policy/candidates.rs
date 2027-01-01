@@ -638,8 +638,11 @@ fn generate_candidates_inner<const EXISTS: bool>(b: &FlatBattleState, uid: usize
     support::add_support_and_items(&ctx, &mut alts);
     support::add_uc_actions(&ctx, &mut alts);
     if EXISTS && !alts.is_empty() { return alts; }
-    movement::add_movement_actions(&ctx, &mut alts, pri, arm_breaker_c, has_ranged_shot_now, sw_ap_c, min_foe_d);
+    let flank_strikes = movement::add_movement_actions(
+        &ctx, &mut alts, pri, arm_breaker_c, has_ranged_shot_now, sw_ap_c, min_foe_d,
+    );
     sparse_defense(&ctx, &mut alts);
+    for c in flank_strikes { push_cand_dedup(&mut alts, c); }
     finish_candidates::<EXISTS>(out, alts, max_k)
 }
 
