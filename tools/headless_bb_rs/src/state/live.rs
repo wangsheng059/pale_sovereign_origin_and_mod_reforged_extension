@@ -2664,6 +2664,14 @@ fn parse_live_public_value_inner(
                     a.elem.skills[i]=super::ChannelRule::for_skill(id,key);
                 }
             }
+            // Type six can also be a bow or crossbow. Only the single
+            // quoted one-handed spare is eligible for a bound live order.
+            if a.n_bag_weapons == 1 && a.bag_weapons[0].kind == BAG_WEP_OTHER_MELEE
+                && a.bag_weapons[0].flags & (BAG_FL_RANGED | BAG_FL_2H | BAG_FL_BOW | BAG_FL_XBOW) == 0
+            {
+                actor_skill_map.sidearm_id = av["bagSlots"][0][15].as_i64().filter(|&id| id != -1 && id != 0);
+                if actor_skill_map.sidearm_id.is_some() { a.flags |= FL_BAG_1H_MELEE; }
+            }
             state.actors[uid] = a;
             state.occ_actor[a.tile as usize] = uid as i16;
             state.n_actors += 1;

@@ -106,6 +106,13 @@ def wait_guards(changes, parts):
     parts[key] = once(parts[key], "F.privateModeSync <- function() {",
                       "F.privateModeSync <- function() {\n    this.privateWaitArbitration();")
     key = AUTO + "/frontline_planb_atomic_eval.nut"
+    anchor = "if (subM == -3 &&"
+    parts[key] = once(parts[key], anchor, '''if (subM == -8 && F.privateBoundSidearm(_entity, cmd, bi))
+                    {
+                        pickedBag = bi;
+                        break;
+                    }
+                    ''' + anchor)
     anchor = "this.m.LastPlanBCmd = cmd;"
     parts[key] = once(parts[key], anchor, anchor + '''
             if (ck == "wait" && !F.privateWaitCurrent(_entity, cmd)) {
@@ -114,6 +121,11 @@ def wait_guards(changes, parts):
                 return null;
             }''')
     key = AUTO + "/frontline_exec_modes.nut"
+    changes[key] = once(changes[key], "local equippedOkM = false;", '''local equippedOkM = false;
+            if (this.m.PlanBExecTrack != null && this.m.PlanBExecTrack.Cmd.Kind == "qh_swap"
+                && this.m.PlanBExecTrack.Cmd.DestX == -8
+                && !::BGP.Autopilot.Frontline.privateBoundSidearm(_entity, this.m.PlanBExecTrack.Cmd, w))
+                w = null;''')
     guard = "if (::Tactical.TurnSequenceBar.canEntityWait(_entity))"
     changes[key] = once(changes[key], guard, '''if (::Tactical.TurnSequenceBar.canEntityWait(_entity)
                 && (this.m.PlanBExecTrack == null || ::BGP.Autopilot.Frontline.privateWaitCurrent(_entity, this.m.PlanBExecTrack.Cmd)))''')

@@ -1,4 +1,21 @@
 // Appended to private_modes in the test or private mirror only.
+F.privateBoundSidearm <- function(actor, cmd, item) {
+    if (actor == null || ::MSU.isNull(actor) || item == null || ::MSU.isNull(item) || cmd == null
+        || cmd.Kind != "qh_swap" || cmd.DestX != -8 || cmd.ActorID != actor.getID()
+        || cmd.Round != ::Time.getRound() || !this.privateActive() || !this.privateControlled(actor)
+        || cmd.SkillID != "bag:melee/" + item.getInstanceID()
+        || !item.isItemType(::Const.Items.ItemType.Weapon)
+        || item.isItemType(::Const.Items.ItemType.RangedWeapon) || item.isItemType(::Const.Items.ItemType.TwoHanded)) return false;
+    local main = actor.getMainhandItem(), items = actor.getItems();
+    local qh = actor.getSkills().getSkillByID("perk.quick_hands");
+    if (main == null || !main.isItemType(::Const.Items.ItemType.RangedWeapon) || qh == null || qh.m.IsSpent) return false;
+    local price = [main, item];
+    foreach (bi in items.getAllItemsAtSlot(::Const.ItemSlot.Bag))
+        if (bi != null && bi != -1 && bi.getInstanceID() == item.getInstanceID())
+            return items.getActionCost(price) == 0 && items.isActionAffordable(price);
+    return false;
+};
+
 F.privateWaitCurrent <- function(actor, cmd) {
     if (actor == null || ::MSU.isNull(actor) || cmd == null || cmd.Kind != "wait"
         || cmd.ActorID != actor.getID() || cmd.Round != ::Time.getRound()

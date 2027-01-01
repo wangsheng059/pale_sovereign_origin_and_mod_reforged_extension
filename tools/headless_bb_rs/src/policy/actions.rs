@@ -181,6 +181,8 @@ pub const QH_SUB_BAG_THROW: i16 = -5;
 pub const QH_SUB_BAG_HANDGONNE: i16 = -6;
 /// Use the quoted lance / sidearm pair. May cost AP if Quick Hands was spent.
 pub const QH_SUB_LANCE: i16 = -7;
+/// Single serialized one-handed backup with an exact live item identity.
+pub const QH_SUB_SIDEARM: i16 = -8;
 
 /// Sentinel `CandidateAction::slot_idx` marking an explicit bag-item candidate (e.g. bag bomb),
 /// distinct from unbound `-1` and concrete equipped `SkillSlot` indices `0..MAX_SKILL_SLOTS`.

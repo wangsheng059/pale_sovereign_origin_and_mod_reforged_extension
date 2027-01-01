@@ -111,6 +111,36 @@ fn alias_proof_checks_actual_target_and_slot_and_never_merges_adaptive_moves() {
 }
 
 #[test]
+fn pinned_archer_compares_an_exact_free_sidearm_swap_with_wait() {
+    let mut bow = arbalester();
+    bow["side"] = json!(0);
+    bow["hasQH"] = json!(true);
+    bow["skSlots"] = json!([["actives.quick_shot",4,12,2,7,5,5,100,0,20,163]]);
+    bow["bagSlots"] = json!([[6,4,10,1,1,0,30,40,75,20,0,0,16,3,[0,0,[0]],170388378,{}]]);
+    let mut raw = json!({"w":18,"h":18,"rootId":2,"round":1,"tq":[2,3],
+                         "actors":[bow,unit(3,1,5,2)],"tiles":[]});
+    let (mut b,uid,maps) = parse_live_public_json_with_skill_maps(&raw.to_string(),63).unwrap();
+    let is_backup = |c: &CandidateAction| c.kind == QH_SWAP_KIND && c.dest_tile == QH_SUB_SIDEARM;
+    let cands = generate_candidates_rs(&b,uid,32);
+    let swap = cands.iter().find(|c| is_backup(c)).expect("missing backup");
+    assert!(cands.iter().any(|c| c.kind == 1));
+    assert_eq!(maps[uid].resolve_selected_skill_id(&b.actors[uid],swap),"bag:melee/170388378");
+    let ap = b.actors[uid].ap;
+    assert_eq!(execute_candidate_rs(&mut b,uid,swap,REGIME_NO_FALLBACK),1);
+    let a = &b.actors[uid];
+    assert_eq!((a.ap,a.quick_hands_spent,a.is_ranged(),a.dmg_min),(ap,1,false,30));
+    assert!(!execute_qh_swap(&mut b,uid,QH_SUB_SIDEARM));
+    assert!(generate_candidates_rs(&b,uid,32).iter().any(|c| c.kind == ATTACK_PRIMARY_KIND));
+    for (col,value) in [(15,-1),(11,1),(11,2),(11,16),(11,32)] {
+        let saved = raw["actors"][0]["bagSlots"][0][col].clone();
+        raw["actors"][0]["bagSlots"][0][col] = json!(value);
+        let (b,uid) = parse_live_public_json(&raw.to_string(),63).unwrap();
+        assert!(!generate_candidates_rs(&b,uid,32).iter().any(is_backup));
+        raw["actors"][0]["bagSlots"][0][col] = saved;
+    }
+}
+
+#[test]
 fn enemy_tracks_open_ground_beyond_vision_without_exposing_player_root() {
     let mut b = board(vec![unit(1, 0, 4, 17), arbalester()], vec![]);
     b.actors[1].flags2 &= !FL2_PUBLIC_VIS_ROUND;

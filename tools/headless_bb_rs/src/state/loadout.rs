@@ -27,6 +27,7 @@ use serde_json::Value;
 /// instead of re-scanning raw JSON rows.
 #[derive(Clone, Debug)]
 pub struct LiveActorSkillMap {
+    pub sidearm_id: Option<i64>,
     /// The identity of the primary attack changes with the quoted spare weapon.
     pub root_lance: bool,
     pub spare_primary: &'static str,
@@ -42,6 +43,7 @@ pub struct LiveActorSkillMap {
 impl Default for LiveActorSkillMap {
     fn default() -> Self {
         Self {
+            sidearm_id: None,
             root_lance: false,
             spare_primary: "",
             slot_sids: std::array::from_fn(|_| String::new()),
@@ -218,6 +220,9 @@ impl LiveActorSkillMap {
     /// Resolve the exact original Battle Brothers `"actives.*"` skill ID for a selected `CandidateAction`
     /// directly from the parser-preserved `slot_sids` mapping (and col-6 `raw_rows` for bitmask-only actions).
     pub fn resolve_selected_skill_id(&self, a: &FlatActor, cand: &CandidateAction) -> String {
+        if cand.kind == crate::policy::QH_SWAP_KIND && cand.dest_tile == crate::policy::QH_SUB_SIDEARM {
+            return self.sidearm_id.map_or_else(String::new, |id| format!("bag:melee/{id}"));
+        }
         if cand.kind == crate::policy::QH_SWAP_KIND && cand.dest_tile == crate::policy::QH_SUB_LANCE {
             return "switch_lance".into();
         }

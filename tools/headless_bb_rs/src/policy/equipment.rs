@@ -157,13 +157,36 @@ pub fn execute_juggernaut_charge(b: &mut FlatBattleState, uid: usize, dest_tile:
     true
 }
 
-/// Execute 0-AP Reforged `perk.quick_hands` tactical weapon/tool swap (`kind = 45`, sub-mode in `dest_tile`).
+/// Check the full cost of attacking after drawing a one-handed backup.
+pub(super) fn can_draw_sidearm(a: &FlatActor) -> bool {
+    if a.flags & FL_BAG_1H_MELEE == 0 || a.n_bag_weapons != 1 || !a.is_ranged()
+        || a.perks & PERK_QUICK_HANDS == 0 || a.quick_hands_spent != 0 || a.has_shield()
+        || a.sim_swapped_in_turn != 0 || !a.alive_on_map() || a.is_turn_done != 0
+        || a.is_stunned() || a.is_sleeping() || a.is_swallowed() || a.disarm_turns > 0 {
+        return false;
+    }
+    let w = &a.bag_weapons[0];
+    w.kind == BAG_WEP_OTHER_MELEE && w.flags & (BAG_FL_RANGED | BAG_FL_2H | BAG_FL_BOW | BAG_FL_XBOW) == 0
+        && w.min_r == 1 && w.max_r == 1 && w.ap_cost > 0 && a.ap >= w.ap_cost as i16
+        && a.can_afford_skill_fat(w.fat_cost as i16)
+}
+
+/// Execute a tactical weapon/tool swap (kind 45, sub-mode in dest_tile).
 pub fn execute_qh_swap(b: &mut FlatBattleState, uid: usize, sub_mode: i16) -> bool {
     if uid >= b.n_actors {
         return false;
     }
     if sub_mode == super::QH_SUB_LANCE {
         return super::cavalry::change_weapon(b, uid);
+    }
+    if sub_mode == super::QH_SUB_SIDEARM {
+        if !can_draw_sidearm(&b.actors[uid]) { return false; }
+        let actor = &mut b.actors[uid];
+        actor.draw_from_bag(0);
+        actor.flags &= !FL_BAG_1H_MELEE;
+        actor.swapped_round = b.round;
+        b.refresh_dynamic_auras();
+        return true;
     }
     let a = b.actors[uid];
     let has_qh = (a.perks & PERK_QUICK_HANDS) != 0;

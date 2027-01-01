@@ -301,6 +301,10 @@ fn generate_candidates_inner<const EXISTS: bool>(b: &FlatBattleState, uid: usize
     let side = a.side;
     let my_zoc = crate::hex::actor_zoc_count_at(b,uid,a.tile);
     let mut alts = Vec::with_capacity(if EXISTS { 4 } else { 28 });
+    if is_wide_enum && my_zoc > 0 && a.side == 0 && uid == b.live_root_uid as usize
+        && !b.is_mirror && super::equipment::can_draw_sidearm(&a) {
+        alts.push(CandidateAction::new(QH_SWAP_KIND, QH_SUB_SIDEARM, -1, 84));
+    }
 
     // Collect living visible enemies once
     let mut foes = [0usize; MAX_ACTORS];
