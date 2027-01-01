@@ -457,7 +457,7 @@ foreach (entry in [
 
 		if (!valid)
 		{
-			try { if (!::MSU.isNull(c)) c.setBusy(false); } catch (e) {}
+			try { if (!::MSU.isNull(c) && c.isBusy()) c.setBusy(false); } catch (e) {}
 			return;
 		}
 
@@ -475,7 +475,8 @@ foreach (entry in [
 			::logWarning("mod_local_rules: perk_rf_flail_spinner.trySpinFlail guard caught: " + e);
 		}
 
-		try { if (!::MSU.isNull(c)) c.setBusy(false); } catch (e) {}
+		// Match Reforged 0.10.1: only decrement BusyStack when busy so it never drops to -1.
+		try { if (!::MSU.isNull(c) && c.isBusy()) c.setBusy(false); } catch (e) {}
 	};
 
 	q.doSpinAttack = @(__original) function( _skill, _user, _targetEntity, _targetTile )
@@ -518,19 +519,6 @@ foreach (entry in [
 			return;
 		}
 		return __original(_targetEntity);
-	};
-});
-
-// 2b. Fix Reforged rf_grave_chill_effect.onTurnStart missing `<= 0` check
-//     (upstream `--this.m.TurnsLeft` removes at 2->1 and leaks at 1->0; align with tooltip 2-turn decay).
-::BGP.HooksMod.hook("scripts/skills/effects/rf_grave_chill_effect", function(q)
-{
-	q.onTurnStart = @(__original) function()
-	{
-		if (--this.m.TurnsLeft <= 0)
-		{
-			this.removeSelf();
-		}
 	};
 });
 
@@ -771,11 +759,9 @@ catch (eDr) {}
 			return;
 		if (::Tactical.isActive())
 		{
-			// Prevent a second unequip before onPayForItemAction from
-			// overwriting and leaking the previous OldPerks batch.
-			if (this.m.OldPerks.len() > 0)
-				this.removeOldPerks();
-			this.m.OldPerks = clone this.m.PerksAdded;
+			// Match Reforged 0.10.1: extend OldPerks so free re-equips (e.g. Meisterhau)
+			// do not overwrite and leak previously queued perks before onPayForItemAction.
+			this.m.OldPerks.extend(this.m.PerksAdded);
 			this.m.PerksAdded.clear();
 			return;
 		}

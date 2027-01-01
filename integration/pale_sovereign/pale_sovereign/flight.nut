@@ -369,6 +369,8 @@ local F = {
         ["actives.sling_smoke_bomb"] = true,
         ["actives.rf_throw_grave_chill_bomb"] = true,
         ["actives.rf_throw_grave_chill_bomb_skill"] = true,
+        ["actives.rf_sling_grave_chill_bomb"] = true,
+        ["actives.rf_sling_grave_chill_bomb_skill"] = true,
         ["actives.miasma"] = true,
         ["actives.miasma_skill"] = true,
         ["actives.lightning_storm"] = true,
@@ -480,6 +482,8 @@ local F = {
         ["actives.sling_acid_flask"] = "flask_single_air",
         ["actives.rf_throw_grave_chill_bomb"] = "flask_single_air",
         ["actives.rf_throw_grave_chill_bomb_skill"] = "flask_single_air",
+        ["actives.rf_sling_grave_chill_bomb"] = "flask_single_air",
+        ["actives.rf_sling_grave_chill_bomb_skill"] = "flask_single_air",
         ["actives.throw_daze_bomb"] = "cross_layer_daze",
         ["actives.sling_daze_bomb"] = "cross_layer_daze",
 

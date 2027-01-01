@@ -50,6 +50,9 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 		if (_item == null || _item == -1) return false;
 
 		if (!_item.isItemType(::Const.Items.ItemType.Weapon)) return origEquip.call(this, _item);
+		// Respect Reforged 0.10.1 RF_canEquip restrictions (e.g. Old Swordmaster weapon rules)
+		// before taking any custom Huge/dual-wield placement branch.
+		try { if (!this.RF_canEquip(_item)) return false; } catch (e) {}
 		local actor = this.m.Actor;
 		local actorOK = actor != null && !::MSU.isNull(actor) && actor.getSkills() != null;
 		local tiny = actorOK && actor.getSkills().hasSkill("trait.tiny");

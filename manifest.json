@@ -10,8 +10,8 @@
   "sources": [
     {
       "number": 1,
-      "name": "mod_reforged_core_0.10.0.zip",
-      "sha256": "f6a57ccf449d617c133107ad4b347a8f286c623ddaf9243615c440214b9aef9c",
+      "name": "mod_reforged_core_0.10.1.zip",
+      "sha256": "bd52341cf15a39576a168f68eaed8fb950a808e2f1e52037dc1b89dde7d5a45f",
       "output": null,
       "preload": [
         "scripts/!mods_preload/mod_reforged.nut"
@@ -20,12 +20,12 @@
       "literal_require_calls": [
         ".require(requiredMods);\r"
       ],
-      "archive": "reforged_20261228_gog/mod_reforged_core_0.10.0.zip"
+      "archive": "reforged_20270101_gog/mod_reforged_core_0.10.1.zip"
     },
     {
       "number": 2,
-      "name": "mod_reforged_assets-0.1.5.zip",
-      "sha256": "a35b2b6c3df15bc0e0618f67b084da1360ddb83b0b510eefc01527b65c6808e9",
+      "name": "mod_reforged_assets-0.1.6.zip",
+      "sha256": "4ba175eeb8bdaeda9dc68b41872f22cf63f26b69feb7b983c4747ac6cf106056",
       "output": null,
       "preload": [
         "scripts/!mods_preload/mod_reforged_assets/mod_reforged_assets_registration.nut"
@@ -34,7 +34,7 @@
       "literal_require_calls": [
         ".require([\r"
       ],
-      "archive": "reforged_20261228_gog/mod_reforged_assets-0.1.5.zip"
+      "archive": "reforged_20270101_gog/mod_reforged_assets-0.1.6.zip"
     },
     {
       "number": 3,
@@ -799,13 +799,13 @@
   "conflicts": {
     "preload/on_running.txt": {
       "providers": [
-        "mod_reforged_core_0.10.0.zip",
+        "mod_reforged_core_0.10.1.zip",
         "Black_Pyramid_1.4.5_汉化.zip"
       ],
       "omit": [
         "Black_Pyramid_1.4.5_汉化.zip"
       ],
-      "winner": "mod_reforged_core_0.10.0.zip",
+      "winner": "mod_reforged_core_0.10.1.zip",
       "same_bytes": false,
       "note": "Reforged 72-resource preload is active in baseline."
     },
@@ -843,13 +843,13 @@
     },
     "gfx/ui/skin/rf_bar_fill_action_196.png": {
       "providers": [
-        "mod_reforged_assets-0.1.5.zip",
+        "mod_reforged_assets-0.1.6.zip",
         "mod_tooltips-敌人属性显示-1.2.zip"
       ],
       "omit": [
         "mod_tooltips-敌人属性显示-1.2.zip"
       ],
-      "winner": "mod_reforged_assets-0.1.5.zip",
+      "winner": "mod_reforged_assets-0.1.6.zip",
       "same_bytes": true,
       "note": "Duplicate artwork supplied by the independent prerequisite."
     },

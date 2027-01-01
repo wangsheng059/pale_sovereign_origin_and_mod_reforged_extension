@@ -111,7 +111,10 @@ CareerStats._sortColumn = null;   // current sort key or null (default order)
 CareerStats._sortAsc = false;     // descending by default for numbers
 CareerStats._entries = [];        // stored entries for re-sorting
 CareerStats._screenRef = null;    // reference to the screen instance
-CareerStats._aliveOnly = false;   // фильтр «только живые» (без пересчёта Rank)
+CareerStats._aliveOnly = false;      // synced with _statusFilter === 'alive' for TierList compatibility
+CareerStats._statusFilter = 'all';    // 'all' | 'alive' | 'fallen' | 'departed'
+CareerStats._hideZeroBattle = false;  // hide non-alive entries with 0 battles
+CareerStats._hideDismissed = false;   // hide dismissed/retired entries
 
 CareerStats._sortKeys = {
 	'name':   function(e) { return (e.NameOnly || e.Name || '').toLowerCase(); },
@@ -147,15 +150,42 @@ CareerStats.rateInfo = function(e, _kind)
 	return { text: proven ? pct : '~' + pct, unproven: !proven };
 };
 
+CareerStats.filterEntries = function(list)
+{
+	var out = (list || []).slice();
+	var sf = CareerStats._statusFilter || 'all';
+	if (sf === 'alive')
+		out = out.filter(function(e) { return e.StatusType === 'alive'; });
+	else if (sf === 'fallen')
+		out = out.filter(function(e) { return e.StatusType === 'fallen'; });
+	else if (sf === 'departed')
+		out = out.filter(function(e) { return e.StatusType !== 'alive' && e.StatusType !== 'fallen'; });
+
+	if (CareerStats._hideDismissed)
+		out = out.filter(function(e) { return e.StatusType !== 'dismissed'; });
+	if (CareerStats._hideZeroBattle)
+		out = out.filter(function(e) { return e.StatusType === 'alive' || (e.Battles || 0) > 0; });
+	return out;
+};
+
+CareerStats.updateFilterCount = function(shown, total)
+{
+	var el = $('.world-obituary-screen .hof-filter-count');
+	if (el.length === 0) return;
+	if (CareerStats._isRu)
+		el.text(shown + ' / ' + total);
+	else
+		el.text('显示 ' + shown + ' / ' + total);
+	el.css('color', shown < total ? '#ffcc00' : '#9c8f62');
+};
+
 CareerStats.sortAndRender = function()
 {
 	if (!CareerStats._screenRef) return;
 
-	var entries = CareerStats._entries.slice(); // copy
-
-	// Фильтр «только живые»: просто скрываем выбывших, места (Rank) не пересчитываются
-	if (CareerStats._aliveOnly)
-		entries = entries.filter(function(e) { return e.StatusType === 'alive'; });
+	var allEntries = CareerStats._entries || [];
+	var entries = CareerStats.filterEntries(allEntries);
+	CareerStats.updateFilterCount(entries.length, allEntries.length);
 
 	if (CareerStats._sortColumn && CareerStats._sortKeys[CareerStats._sortColumn])
 	{
@@ -194,52 +224,127 @@ CareerStats.sortAndRender = function()
 	}
 };
 
-// ── Фильтр «только живые» ───────────────────────────────────────
-// Нарисованная вручную галочка в стиле UI игры (без зависимости от iCheck)
-CareerStats.buildAliveOnlyCheckbox = function(isRu)
+// Status + noise-reduction filter bar (zero save changes; Rank is preserved).
+CareerStats.buildFilterBar = function(isRu)
 {
-	// Переключатель-точка: пустой кружок — выкл., кружок с точкой — вкл.
-	var wrap = $('<div class="hof-alive-filter"/>').css({
+	var wrap = $('<div class="hof-alive-filter hof-filter-bar"/>').css({
 		'display': 'flex', 'flex-direction': 'row', 'align-items': 'center',
-		'cursor': 'pointer', 'user-select': 'none'
+		'user-select': 'none'
 	});
-	var ring = $('<div class="hof-alive-ring"/>').css({
-		'position': 'relative', 'width': '1.4rem', 'height': '1.4rem', 'flex-shrink': '0',
-		'border': '1px solid #c8b870', 'border-radius': '50%',
-		'background-color': 'rgba(0,0,0,0.45)', 'margin-right': '0.5rem'
-	});
-	var dot = $('<div class="hof-alive-dot"/>').css({
-		'position': 'absolute', 'left': '50%', 'top': '50%',
-		'width': '0.7rem', 'height': '0.7rem', 'margin-left': '-0.35rem', 'margin-top': '-0.35rem',
-		'border-radius': '50%', 'background-color': '#ffcc00',
-		'box-shadow': '0 0 3px rgba(255,204,0,0.8)', 'display': 'none'
-	});
-	ring.append(dot);
-	var label = $('<div class="text-font-normal"/>')
-		.text(isRu ? 'Только живые' : '仅在役')
-		.css({ 'color': '#c8b870', 'font-size': '1.4rem' });
 
-	var refresh = function(hover) {
-		var on = CareerStats._aliveOnly;
-		dot.css('display', on ? 'block' : 'none');
-		var c = (on || hover) ? '#ffcc00' : '#c8b870';
-		ring.css('border-color', c);
-		label.css('color', c);
-	};
-	refresh(false);
+	var statusDefs = isRu ? [
+		['all',      'Все'],
+		['alive',    'Живые'],
+		['fallen',   'Павшие'],
+		['departed', 'Ушедшие']
+	] : [
+		['all',      '全部'],
+		['alive',    '在役'],
+		['fallen',   '阵亡'],
+		['departed', '离队']
+	];
 
-	wrap.on('click', function() {
-		CareerStats._aliveOnly = !CareerStats._aliveOnly;
-		refresh(true);
+	var statusRefreshers = [];
+	var notifyChange = function() {
+		CareerStats._aliveOnly = (CareerStats._statusFilter === 'alive');
+		for (var i = 0; i < statusRefreshers.length; i++) statusRefreshers[i](false);
 		CareerStats.sortAndRender();
 		if (CareerStats.TierList._visible) CareerStats.TierList.render();
-	});
-	wrap.on('mouseenter', function() { refresh(true); });
-	wrap.on('mouseleave', function() { refresh(false); });
+	};
 
-	wrap.append(ring).append(label);
+	for (var s = 0; s < statusDefs.length; s++)
+	{
+		(function(key, text) {
+			var pill = $('<div class="text-font-normal hof-filter-pill"/>').text(text).css({
+				'cursor': 'pointer', 'font-size': '1.25rem', 'line-height': '1.6rem',
+				'padding': '0.1rem 0.6rem', 'border-radius': '0.2rem', 'margin-right': '0.45rem',
+				'border': '1px solid rgba(200,184,112,0.45)'
+			});
+			var refreshPill = function(hover) {
+				var active = (CareerStats._statusFilter === key);
+				pill.css({
+					'color': (active || hover) ? '#ffcc00' : '#c8b870',
+					'border-color': active ? '#ffcc00' : (hover ? '#c8b870' : 'rgba(200,184,112,0.4)'),
+					'background-color': active ? 'rgba(200,160,60,0.22)' : 'rgba(0,0,0,0.42)'
+				});
+			};
+			statusRefreshers.push(refreshPill);
+			refreshPill(false);
+			pill.on('click', function() {
+				CareerStats._statusFilter = key;
+				notifyChange();
+			});
+			pill.on('mouseenter', function() { refreshPill(true); });
+			pill.on('mouseleave', function() { refreshPill(false); });
+			wrap.append(pill);
+		})(statusDefs[s][0], statusDefs[s][1]);
+	}
+
+	wrap.append($('<div/>').css({
+		'width': '1px', 'height': '1.3rem', 'background-color': 'rgba(200,184,112,0.35)',
+		'margin': '0 0.3rem'
+	}));
+
+	var buildToggle = function(labelText, tipText, getter, setter) {
+		var t = $('<div class="hof-filter-toggle"/>').attr('title', tipText).css({
+			'display': 'flex', 'flex-direction': 'row', 'align-items': 'center',
+			'cursor': 'pointer', 'margin-right': '0.4rem'
+		});
+		var ring = $('<div/>').css({
+			'position': 'relative', 'width': '1.25rem', 'height': '1.25rem', 'flex-shrink': '0',
+			'border': '1px solid #c8b870', 'border-radius': '50%',
+			'background-color': 'rgba(0,0,0,0.45)', 'margin-right': '0.35rem'
+		});
+		var dot = $('<div/>').css({
+			'position': 'absolute', 'left': '50%', 'top': '50%',
+			'width': '0.62rem', 'height': '0.62rem', 'margin-left': '-0.31rem', 'margin-top': '-0.31rem',
+			'border-radius': '50%', 'background-color': '#ffcc00',
+			'box-shadow': '0 0 3px rgba(255,204,0,0.8)', 'display': 'none'
+		});
+		ring.append(dot);
+		var label = $('<div class="text-font-normal"/>').text(labelText).css({
+			'color': '#c8b870', 'font-size': '1.25rem', 'white-space': 'nowrap'
+		});
+		var refresh = function(hover) {
+			var on = getter();
+			dot.css('display', on ? 'block' : 'none');
+			var c = (on || hover) ? '#ffcc00' : '#c8b870';
+			ring.css('border-color', c);
+			label.css('color', c);
+		};
+		refresh(false);
+		t.on('click', function() {
+			setter(!getter());
+			refresh(true);
+			notifyChange();
+		});
+		t.on('mouseenter', function() { refresh(true); });
+		t.on('mouseleave', function() { refresh(false); });
+		t.append(ring).append(label);
+		return t;
+	};
+
+	wrap.append(buildToggle(
+		isRu ? 'Скрыть 0 боёв' : '隐藏0战离队',
+		isRu ? 'Скрыть ушедших и павших с 0 боями' : '隐藏参战 0 场的离队或阵亡记录（如招后即退、俘虏未上场）',
+		function() { return CareerStats._hideZeroBattle; },
+		function(v) { CareerStats._hideZeroBattle = v; }
+	));
+	wrap.append(buildToggle(
+		isRu ? 'Скрыть уволенных' : '隐藏遣散',
+		isRu ? 'Скрыть уволенных и вышедших на пенсию' : '隐藏被遣散/退役的记录',
+		function() { return CareerStats._hideDismissed; },
+		function(v) { CareerStats._hideDismissed = v; }
+	));
+
+	var countEl = $('<div class="hof-filter-count text-font-normal"/>').css({
+		'font-size': '1.2rem', 'color': '#9c8f62', 'margin-left': '0.3rem', 'white-space': 'nowrap'
+	});
+	wrap.append(countEl);
 	return wrap;
 };
+
+CareerStats.buildAliveOnlyCheckbox = CareerStats.buildFilterBar;
 
 CareerStats.onHeaderClick = function(column)
 {
@@ -270,6 +375,9 @@ CareerStats.resetSort = function()
 	CareerStats._sortColumn = null;
 	CareerStats._sortAsc = false;
 	CareerStats._aliveOnly = false;
+	CareerStats._statusFilter = 'all';
+	CareerStats._hideZeroBattle = false;
+	CareerStats._hideDismissed = false;
 	CareerStats._entries = [];
 	CareerStats._screenRef = null;
 };
@@ -568,7 +676,10 @@ WorldObituaryScreen.prototype.loadFromData = function (_data)
 		CareerStats._screenRef = this;
 		CareerStats._sortColumn = null;
 		CareerStats._sortAsc = false;
-		CareerStats._aliveOnly = false;   // по умолчанию галочка снята
+		CareerStats._aliveOnly = false;   // synced with _statusFilter === 'alive'
+		CareerStats._statusFilter = 'all';
+		CareerStats._hideZeroBattle = false;
+		CareerStats._hideDismissed = false;
 
 		CareerStats.sortAndRender();
 
@@ -642,10 +753,11 @@ WorldObituaryScreen.prototype.loadFromData = function (_data)
 		// Фильтр «только живые» — слева, симметрично нижней кнопке справа
 		dialogContent.find('.hof-toolbar').remove();
 		dialogContent.find('.hof-alive-filter').remove();
-		var aliveFilter = CareerStats.buildAliveOnlyCheckbox(isRu).css({
+		var filterBar = CareerStats.buildFilterBar(isRu).css({
 			'position': 'absolute', 'top': '5.3rem', 'left': '3.7rem', 'z-index': '100'
 		});
-		dialogContent.append(aliveFilter);
+		dialogContent.append(filterBar);
+		CareerStats.updateFilterCount((CareerStats.filterEntries(CareerStats._entries)).length, CareerStats._entries.length);
 	}
 	else
 	{
@@ -707,10 +819,10 @@ CareerStats.TierList = {
 	_buildBuckets: function() {
 		var buckets = [];
 		for (var t = 0; t < this._tiers.length; t++) buckets.push([]);
-		for (var i = 0; i < this._entries.length; i++) {
-			var e = this._entries[i];
+		var filtered = CareerStats.filterEntries(this._entries);
+		for (var i = 0; i < filtered.length; i++) {
+			var e = filtered[i];
 			if (e.Rank === undefined || e.Rank === null) continue;
-			if (CareerStats._aliveOnly && e.StatusType !== 'alive') continue;
 			buckets[this._tierIndex(e.Rank)].push(e);
 		}
 		var byRank = function(a, b) { return a.Rank - b.Rank; };
