@@ -8,13 +8,20 @@ local F = A.Frontline;
 local activity = {};
 F.installPlanBActivity <- function( hookOwner )
 {
+    local start = function( id )
+    {
+        activity[id] <- { round = ::Time.getRound(), steps = 0, used = false, pending = 0, origin = -1 };
+    };
     local active = function( actor )
     {
         if (actor == null || ::MSU.isNull(actor)) return null;
         local id = actor.getID();
-        if (!(id in activity) || activity[id].round != ::Time.getRound()) return null;
         local current = ::Tactical.TurnSequenceBar.getActiveEntity();
-        return current != null && !::MSU.isNull(current) && current.getID() == id ? activity[id] : null;
+        if (current == null || ::MSU.isNull(current) || current.getID() != id) return null;
+        // Some actors enter through the resumed-turn path without calling the
+        // base onTurnStart. Only a real active command may create a late entry.
+        if (!(id in activity) || activity[id].round != ::Time.getRound()) start(id);
+        return activity[id];
     };
     hookOwner.hook("scripts/states/tactical_state", function(q)
     {
@@ -28,7 +35,7 @@ F.installPlanBActivity <- function( hookOwner )
     {
         q.onTurnStart = @(__original) function()
         {
-            activity[this.getID()] <- { round = ::Time.getRound(), steps = 0, used = false, pending = 0, origin = -1 };
+            start(this.getID());
             return __original();
         };
         q.onMovementStart = @(__original) function( tile, tiles )
@@ -423,7 +430,9 @@ F.serializeActorCoreJson <- function( _ctx )
     try {
         local tmVal = 0;
         local key = u.getID();
-        if (key in activity && activity[key].round == ::Time.getRound() && u.isTurnStarted())
+        // A resumed wyvern may report isTurnStarted() == false even after
+        // spending AP. The ledger already carries an explicit round boundary.
+        if (key in activity && activity[key].round == ::Time.getRound())
         {
             tmVal = activity[key].steps;
             if (activity[key].used) s += ",\"priorUse\":true";
