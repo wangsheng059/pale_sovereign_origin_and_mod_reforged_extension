@@ -1199,6 +1199,7 @@ fn coverage_slot(contenders: &[usize], counts: &[u32], scheduled: &[u32]) -> Opt
 /// Gen 79/80 Shared-Arena Two-Phase Strictly-Symmetric Wave-Batched Multi-Unit 4090-Prior PUCT Engine!
 fn run_wave_batched_puct_gen79(
     cover_contact: bool,
+    timing: &[f32],
     beliefs: &[FlatBattleState],
     n_beliefs_logical: usize,
     root_uid: usize,
@@ -1932,13 +1933,26 @@ fn run_wave_batched_puct_gen79(
         .collect();
     scored_alts.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
     let mut contenders: Vec<usize> = select_stage2_contenders(&cands, &scored_alts, max_contenders, s2_brake_slot);
+    // A strong short-horizon result warrants a paired test, not a veto of
+    // the original contenders. Apply the same rule regardless of action type.
+    let compare_orders = !timing.is_empty() && !s2_halving && effective_s2_sym_crn()
+        && eff_leaf_mode == 4 && hard_ms >= 130 && (sim_cap == 0 || sim_cap >= 448);
+    if compare_orders && contenders.len() < n_alt {
+        let mut total = vec![0.0f64;k];
+        for row in timing.chunks_exact(k) {
+            for (dest,&value) in total.iter_mut().zip(row) { *dest += f64::from(value); }
+        }
+        let best = (0..k).fold(0,|winner,i| if total[i] > total[winner] {i} else {winner});
+        if best != 0 && !contenders.contains(&best) { contenders.push(best); }
+    }
     let mut n_cont = contenders.len().max(1);
     let mut s2_halved = false;
     let cover = effective_s2_contact_coverage() && cover_contact && eff_leaf_mode == 4 && !s2_halving
         && !ort_eval::is_rayon_sampling_active();
     let s2_sym_crn = effective_s2_sym_crn();
     let s2_var_ucb = effective_s2_var_ucb();
-    let early_floor = if cover { MIN_EB_PAIRS } else { 4 };
+    let early_floor = if compare_orders { (nb as u32).max(MIN_EB_PAIRS) }
+                      else if cover { MIN_EB_PAIRS } else { 4 };
 
     let mut g_diff_sum = vec![0.0f64; k];
     let mut g_diff_sq = vec![0.0f64; k];
@@ -1956,7 +1970,8 @@ fn run_wave_batched_puct_gen79(
     } else {
         s2_max_waves_base
     };
-    let s2_warm_waves: u32 = (((3 * n_cont) + n_pairs - 1) / n_pairs).max(1) as u32;
+    let paired_min = if compare_orders { early_floor as usize } else { 3 };
+    let s2_warm_waves: u32 = (paired_min * n_cont).div_ceil(n_pairs).max(1) as u32;
     let t_s2 = Instant::now();
     // Precompute engaged unit count & active foes for dynamic critical-turn budget extension / wide-budget endgame early-stop
     let root_side_s2 = if root_uid < beliefs[0].n_actors { beliefs[0].actors[root_uid].side } else { 0 };
@@ -2195,6 +2210,12 @@ fn run_wave_batched_puct_gen79(
         // WITH Zero-Bias Symmetric Enemy HVT Min-Node Guard (arm 0 NEVER faces a stronger Min-node adversary on
         // the same HVT than alt does due to visit imbalance; alt's new Min nodes are probed & updated live!).
         let s2_allow_probe = !s2_sym_crn && enable_enemy_min_nodes && wave < s2_warm_waves;
+        // The warm schedule cycles arms, not beliefs. Advancing the belief
+        // once per cycle prevents even-width sets from seeing only odd/even
+        // samples. Both sides of a pair retain the same independent seed.
+        let sample_for = |index: usize| if compare_orders && wave < s2_warm_waves {
+            index / n_cont
+        } else { index };
         let slowest = std::sync::atomic::AtomicU64::new(0);
         let t_td2 = if prof_on { Some(Instant::now()) } else { None };
         // Independent work items, deterministic indexed collection: 2*i is always
@@ -2208,8 +2229,9 @@ fn run_wave_batched_puct_gen79(
                 let pair_idx = (wave as usize) * n_pairs + pi;
                 let sync_seed = rng_seed
                     ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
-                let bel = &beliefs[pair_idx % bel_len];
-                let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
+                let sample = sample_for(pair_idx);
+                let bel = &beliefs[sample % bel_len];
+                let e_rg = resolve_enemy_regime(enemy_aggro_mode, sample % nb);
                 let alt = chosen_alts[pi];
                 let arm = if is_alt { alt } else { 0 };
                 if s2_sym_crn {
@@ -2330,7 +2352,7 @@ fn run_wave_batched_puct_gen79(
             let pair_idx = (wave as usize) * n_pairs + pi;
             let sync_seed = rng_seed
                 ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
-            let e_rg = resolve_enemy_regime(enemy_aggro_mode, pair_idx % nb);
+            let e_rg = resolve_enemy_regime(enemy_aggro_mode, sample_for(pair_idx) % nb);
             for (ra, d) in [(0usize, d0), (chosen_alts[pi], da)] {
                 let mut extra_step: Option<(usize, CandidateAction)> = None;
                 if !d.is_terminal {
@@ -2688,6 +2710,7 @@ pub fn ismcts_search(
         }
         let mut out_res = run_wave_batched_puct_gen79(
             needs_contact_coverage_view(&root_view),
+            &timing,
             &beliefs,
             nb,
             root_uid,
@@ -3235,7 +3258,7 @@ mod contact_coverage_tests {
         let arm = CandidateAction::new(0,board.actors[uid].tile,-1,100);
         let old = set_thread_puct_sim_cap(96);
         let result = run_wave_batched_puct_gen79(
-            false,&[board.clone_public_belief(0,false)],16,uid,&[arm],&[1.0],0,77123,
+            false,&[],&[board.clone_public_belief(0,false)],16,uid,&[arm],&[1.0],0,77123,
             Instant::now(),200,0,0.0,1,4,false,true,0,0);
         set_thread_puct_sim_cap(old);
         assert_eq!(result.cand_visits.len(),1);
@@ -3268,6 +3291,7 @@ mod contact_coverage_tests {
         let prev_cap = set_thread_puct_sim_cap(96);
         let res = run_wave_batched_puct_gen79(
             false,
+            &[],
             &[pub_root.clone(), pub_root.clone()],
             2,
             root_uid,

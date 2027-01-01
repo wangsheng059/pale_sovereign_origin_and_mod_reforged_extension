@@ -4,6 +4,7 @@ use crate::combat::{on_actor_turn_end, wait_actor_turn};
 use crate::policy::{execute_candidate_rs, playout_battle, step_actor_regime, CandidateAction};
 use crate::state::FlatBattleState;
 use serde_json::{json, Value};
+use rayon::prelude::*;
 use std::cell::RefCell;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -70,6 +71,36 @@ fn finish(b: &mut FlatBattleState, uid: usize, rg: u8, first: u8) {
     }
 }
 
+// Only enabled by the local trace replay. Never feed these scores into
+// calibration, selection or the live server response of a release build.
+fn holdout(root: &FlatBattleState, uid: usize, cands: &[CandidateAction], rg: u8,
+           seed: u64, enemy_mode: u8) -> Value {
+    let Ok(option) = std::env::var("PLANB_WAIT_HOLDOUT") else { return Value::Null; };
+    let n = option.parse::<usize>().unwrap_or(0);
+    if !matches!(n,32 | 64 | 128) { return Value::Null; }
+    let snapshot = crate::enemy_bc::get_enemy_bc_snapshot();
+    let model = snapshot.as_ref().map(|(m,t,p)| (m.as_ref(),*t,*p));
+    let draws: Vec<_> = (0..n).into_par_iter().map(|i| {
+        let s = seed ^ 0x0D6E_8FEB_8665_9FD9 ^ (i as u64 + 1).wrapping_mul(0xA24B_AED4_963E_E407);
+        let belief = root.clone_public_belief(s,true);
+        let mut state = Box::new(belief.fast_clone(s));
+        let enemy = resolve_enemy_regime(enemy_mode,i);
+        cands.iter().enumerate().map(|(idx,c)| {
+            if idx != 0 { state.reset_from_belief(&belief,s); }
+            if state.tq_head < state.tq_tail && state.turn_queue[state.tq_head] as usize == uid {
+                state.tq_head += 1;
+            }
+            super::tree::complete_root(&mut state,uid,c,rg,s);
+            let (winner,score,end) = crate::policy::playout_with_model(&mut state,rg,enemy,
+                root.round.saturating_add(32),s,None,0,model);
+            let (all,alive,loss,_,_,hp,_,armor_hp) = crate::plan_b_eval::calc_core_dead_rs(&state,0);
+            let resolved = crate::combat::is_battle_over(&state).0;
+            (if resolved { winner } else { -1 },score,all-alive,(loss*100.0).round() as i32,hp,armor_hp,end)
+        }).collect::<Vec<_>>()
+    }).collect();
+    json!(draws)
+}
+
 pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction], probe: Option<CandidateAction>,
                    rg: u8, seed: u64, enemy_mode: u8) -> Value {
     let counts = COUNTS.with(|c| c.take());
@@ -126,6 +157,7 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
         }
     }
     for &u in &root.turn_queue[root.tq_head..root.tq_tail] { order.push(u); }
-    json!({"calibrated": CALIBRATED.with(|v| v.take()),"queue":order,"completed":counts,"windows":windows,
+    json!({"holdout":holdout(root,uid,cands,rg,seed,enemy_mode),
+           "calibrated": CALIBRATED.with(|v| v.take()),"queue":order,"completed":counts,"windows":windows,
            "same_first":same_first,"same":same,"first_wait":first_wait,"shared_checks":shared_checks})
 }

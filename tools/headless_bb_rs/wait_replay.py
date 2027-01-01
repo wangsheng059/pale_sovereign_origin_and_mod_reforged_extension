@@ -30,6 +30,11 @@ def run(args):
                       for r in [rows[i] for i in first] + rows*args.repeat)+"\n").encode()
     binary = digest(args.exe)
     env = dict(os.environ, RAYON_NUM_THREADS="32", ORT_TRT_CACHE_DIR=str(Path("target/.trt_cache").resolve()))
+    env.pop("PLANB_WAIT_HOLDOUT",None)
+    if args.holdout:
+        if not args.trace or not args.cap:
+            raise ValueError("Held-out simulations require fixed offline trace replay")
+        env["PLANB_WAIT_HOLDOUT"] = str(args.holdout)
     if args.profile:
         env["PLANB_PROFILE"] = "1"
     else:
@@ -49,6 +54,8 @@ def run(args):
         assert 0 <= r["max_depth"] <= 8
         if args.trace:
             assert "wait_trace" in r and len(r["rust_post_prune"]) == len(r["cand_q"])
+            if args.holdout:
+                assert len(r["wait_trace"]["holdout"]) == args.holdout
         case = cases.setdefault(f"extra/{i%n}", dict(first=r, depth=[], ms=[], sims=[]))
         for key, value in zip(("ms", "depth", "sims"), ("elapsed_ms", "max_depth", "total_sims")):
             case[key].append(r[value])
@@ -61,6 +68,8 @@ def run(args):
                   summary=summary, cases=cases)
     if args.profile:
         report["profile_with_warmup"] = next(json.loads(l[8:]) for l in lines if l.startswith("PROFILE "))
+    if args.holdout:
+        report["holdout_samples"] = args.holdout
     args.output.write_text(json.dumps(report, separators=(",", ":")), "utf8")
     print(args.output, summary, flush=True)
 
@@ -132,4 +141,5 @@ if __name__ == "__main__":
     p.add_argument("--profile", action="store_true", help="Collect stage counters separately from acceptance timing")
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--limit", type=int)
+    p.add_argument("--holdout",type=int,choices=(32,64,128))
     run(p.parse_args())
