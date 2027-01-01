@@ -40,8 +40,30 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
     if party != "mixed":
         sys.path.insert(0, str(ROOT / "tools/ai_bench"))
         import v61_field as field
-        src = field.player_source(["hunter"], 1, False, "champion" if party == "guardian" else None)
-        src = field.guardian_source(src, "rider") if party == "guardian" else field.infantry_source(src)
+        src = field.player_source(["hunter"], 1, False, {"guardian":"champion","necro":"scourge"}.get(party))
+        if party == "guardian":
+            src = field.guardian_source(src, "rider")
+        elif party == "necro":
+            from client import once
+            anchor = "local st = status(us), opp = status(them);"
+            src = once(src, anchor, '''local body = T.spawnUnit("scripts/entity/tactical/enemies/bandit_thug", enemy, sx, sy+4);
+            local corpseTile = body.getTile();
+            body.kill(null, null, ::Const.FatalityType.None, true);
+            c.ok(::BGP.Necro.getCorpse(corpseTile) != null, "real opening corpse");
+            ''' + anchor)
+        else:
+            src = field.infantry_source(src)
+            if party == "arsenal":
+                from client import once
+                src = once(src, 'bow="war_bow",crossbow="crossbow"', 'bow="javelin",crossbow="oriental/handgonne"')
+                src = once(src, 'bow="ammo/quiver_of_arrows",crossbow="ammo/quiver_of_bolts"',
+                           'crossbow="ammo/powder_bag"')
+                src = once(src, 'if (ranged) perks.push("perk_bullseye");',
+                           '''if (role=="crossbow") perks.push("perk_mastery_crossbow");
+        if (role=="bow") perks.push("perk_mastery_throwing");''')
+                src = once(src, 'c.eq(st.alive,7,"seven living mercenaries");', '''c.eq(st.alive,7,"seven living mercenaries");
+            c.ok(us[4].getMainhandItem().isWeaponType(::Const.Items.WeaponType.Throwing), "thrower ready");
+            c.ok(us[6].getMainhandItem().isWeaponType(::Const.Items.WeaponType.Firearm), "gunner ready");''')
     src = src.replace("g17", "gprivatepb").replace("g190", "gprivatepb")
     start = src.index("    foreach (i, form in formations)")
     end = src.index("    mod.hook", start)
@@ -114,8 +136,22 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
         src = once(src, "Form=formations[0], Seed=37001", f"Form=formations[{formation}], Seed={seed}")
         hooks = Path(__file__).with_name("wait_trace.nut").read_text("utf8")
         src = once(src, "    local jobs = [];", hooks + "\n    local jobs = [];")
-        src = once(src, "if (ourTarget) bench.Score.taken", 'waitLog(this, "damage", "" + loss);\n            if (ourTarget) bench.Score.taken')
+        src = once(src, "if (ourTarget) bench.Score.taken", '''waitLog(this, "damage", "" + loss);
+            if (!ourTarget && loss > 0 && _attacker != null && !::MSU.isNull(_attacker)
+                && _skill != null && !::MSU.isNull(_skill) && _skill.isAttack()) {
+                local key = ::Time.getRound() + ":" + _attacker.getID() + ":" + _skill.getID();
+                waitLog(_attacker, "hit", "" + (key in waitCast ? waitCast[key] : 0));
+            }
+            if (ourTarget) bench.Score.taken''')
+        src = once(src, 'local before = actor.getActionPoints(), result = __original(_targetTile, _forFree);',
+                   '''local useID = 0;
+            if (own && this.isAttack()) {
+                useID = ++waitNext;
+                waitCast[::Time.getRound() + ":" + actor.getID() + ":" + id] <- useID;
+            }
+            local before = actor.getActionPoints(), result = __original(_targetTile, _forFree);''')
         src = once(src, "local s = bench.Score;\n                if (::Time.getRound()", '''waitLog(actor, "skill", id + "/" + before + "/" + this.isAttack());
+                if (useID != 0) waitLog(actor, "paid", "" + useID);
                 local s = bench.Score;
                 if (::Time.getRound()''')
         src = once(src, 'bench.Active = true;', '''bench.Active = true;
@@ -226,7 +262,7 @@ if __name__ == "__main__":
     parser.add_argument("--wait-trace", action="store_true")
     parser.add_argument("--seed", type=int, default=37001)
     parser.add_argument("--formation", type=int, choices=range(3), default=0)
-    parser.add_argument("--party", choices=("mixed","guardian","infantry"), default="mixed")
+    parser.add_argument("--party", choices=("mixed","guardian","infantry","arsenal","necro"), default="mixed")
     args = parser.parse_args()
     if args.reference and (not args.wait_trace or not args.candidate or args.built):
         parser.error("--reference requires --wait-trace and an isolated candidate without --built")

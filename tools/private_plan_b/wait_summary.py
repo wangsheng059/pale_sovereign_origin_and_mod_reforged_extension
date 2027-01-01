@@ -12,6 +12,12 @@ def summarize(log):
         stats, pending, resumed, suggestions = {}, {}, set(), {}
         counts, skills = collections.Counter(), collections.Counter()
         last = None
+        identified = set()
+        after_wait = set()
+        paid, hits = set(), set()
+        def drop(key, reason):
+            if key in suggestions:
+                counts[suggestions.pop(key)+reason] += 1
         for line in lines:
             words = line.removeprefix("[PrivatePB] ").split()
             if not words:
@@ -19,10 +25,15 @@ def summarize(log):
             if words[0] == "stat":
                 k, v = words[1].split("=")
                 stats[k] = int(v) if v.lstrip("-").isdigit() else v
-            elif words[0] == "reply" and words[4] == "wait":
-                _, req, actor, rnd, _, mat, override = words
+            elif words[0] == "reply":
+                _, req, actor, rnd, kind, mat, override = words
+                drop((rnd,actor), "Superseded")
+                if kind != "wait":
+                    continue
                 group = "base" if mat == "true" else "override"
                 counts[group+"Wait"] += 1
+                if override == "true":
+                    counts[group+"Flagged"] += 1
                 suggestions[rnd,actor] = group
             elif words[0] == "wt":
                 _, rnd, actor, own, event, ap, fat, ini, hp, spent, detail = words
@@ -32,7 +43,16 @@ def summarize(log):
                         counts["backToBack"] += 1
                     last = int(rnd),actor,event == "resume"
                 if own != "true":
+                    if event == "damage" and int(detail) > 0:
+                        counts["enemyLossEvents"] += 1
                     continue
+                identified.add(actor)
+                if event == "hit":
+                    counts["directHits"] += 1
+                    if detail != "0":
+                        hits.add((rnd,actor,detail))
+                if event == "paid":
+                    paid.add((rnd,actor,detail))
                 if event == "wait" and spent == detail == "true":
                     counts["accepted"] += 1
                     counts["lowAP"] += int(ap) < 4
@@ -54,10 +74,26 @@ def summarize(log):
                     counts["attacks"] += attack == "true"
                     counts["afterSkills"] += key in resumed
                     counts["afterAttacks"] += key in resumed and attack == "true"
-                if event in ("end","skill"):
-                    suggestions.pop(key, None)
+                    if key in resumed:
+                        after_wait.add(key)
+                if event == "skill":
+                    drop(key,"OtherSkill")
+                elif event == "end":
+                    drop(key,"OtherEnd")
+                elif event == "damage" and int(hp) <= 0:
+                    drop(key,"Killed")
+        for key in list(suggestions):
+            drop(key, "Unobserved" if key[1] not in identified else "Unresolved")
+        for group in ("base","override"):
+            assert counts[group+"Wait"] == sum(counts[group+k] for k in
+                ("Observed","OtherSkill","OtherEnd","Superseded","Killed","Unobserved","Unresolved"))
+        if paid:
+            counts["trackedAttacks"] = len(paid)
+            counts["damagingAttacks"] = len(hits & paid)
         assert str(stats["mode"]) == mode and str(stats["seed"]) == seed and not stats["stall"]
         assert stats["actions"] == sum(skills.values())
+        counts["skillResumes"] = len(after_wait)
+        counts["participantsSeen"] = len(identified)
         yield dict(file=log.stem, formation=form, stats=stats, wait=counts, skills=skills)
 
 

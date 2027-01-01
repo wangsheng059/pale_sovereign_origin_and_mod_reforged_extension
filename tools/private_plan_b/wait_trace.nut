@@ -1,4 +1,5 @@
     // Test-only event stream. Measure the actual turn bar separately from AI intent.
+    local waitNext = 0, waitCast = {};
     local function waitLog(u, event, detail = "-")
     {
         if (!bench.Active || u == null || !(u.getID() in bench.Units)) return;
