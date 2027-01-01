@@ -467,7 +467,7 @@ F.launchFrontier <- function(plan,g)
     if (unit!=null)
     {
         unit.setName(g.Name);
-        if (this.isTribe(g.Source)) { unit.getFlags().set("FH_Tribe",g.Source);this.layer(unit,"fh_war_banner","fh_"+g.Source+"_flag"); }
+        if (this.isTribe(g.Source)) { unit.getFlags().set("FH_Tribe",g.Source);this.layer(unit,"fh_war_banner","fh_"+g.Source+"_flag",0,42); }
     }
     if ("Personal" in plan)
     {

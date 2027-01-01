@@ -148,6 +148,38 @@ F.northParley <- function(s,gift)
     if (gift) z.GiftDay=this.D.Day; else z.TrucePaid=true;
     return true;
 };
+F.isContractTarget <- function(site)
+{
+    if (site==null || ::MSU.isNull(site)) return false;
+    local c=::World.Contracts.getActiveContract();
+    if (c==null) return false;
+    try
+    {
+        if ("Destination" in c.m && c.m.Destination!=null && !::MSU.isNull(c.m.Destination) && c.m.Destination.getID()==site.getID())
+            return true;
+    }
+    catch (e) {}
+    try
+    {
+        foreach (d in c.RF_getDestinations())
+            if (d!=null && !::MSU.isNull(d) && d.getID()==site.getID()) return true;
+    }
+    catch (e2) {}
+    return false;
+};
+F.northBreakAndRaid <- function(site)
+{
+    if (!this.on("BarbarianHub") || site==null || ::MSU.isNull(site) || !site.isAlive() || site.isInCombat()) return false;
+    local z=this.frontierState(), f=::World.FactionManager.getFaction(site.getFaction());
+    if (f==null || f.getType()!=::Const.FactionType.Barbarians) return false;
+    if (!this.northNeutral()) return "北地当前已处于敌对状态，可直接点击营地进攻。";
+    local drop=::Math.max(1,z.NorthRelation-10);
+    if ("BloodPact" in z && z.BloodPact) z.BloodPact=false;
+    this.northChange(this.next("break_truce"),-drop,"强攻北地营地");
+    site.m.IsAttackable=true;
+    this.syncNorth();
+    return "已撕毁北地停战，北地关系降至 "+z.NorthRelation+"（血仇）。现在可直接点击"+site.getName()+"发起进攻。";
+};
 F.tribeLedger <- function(k)
 {
     local z=this.frontierState();

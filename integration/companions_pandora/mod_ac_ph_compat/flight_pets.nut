@@ -88,7 +88,7 @@
             ID = "accessory.pale_pet_wild_wyvern",
             Name = "驯服的双足飞龙",
             LeashName = "双足飞龙重铁链",
-            Desc = "一头凶悍庞大的成年荒野双足飞龙，可在战斗中放出振翼压阵，也可在坐骑面板直接上鞍转为 3 阶「驯化双足飞龙」。",
+            Desc = "一头凶悍庞大的成年野生双足飞龙，可在战斗中放出振翼压阵，也可在坐骑面板直接上鞍转为 3 阶「驯化双足飞龙」。",
             Value = 3000,
             Strength = 55,
             SkillIcon = "skills/pale_wyvern_bite.png",

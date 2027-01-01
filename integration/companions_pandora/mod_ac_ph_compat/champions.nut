@@ -132,7 +132,7 @@
 		TailBrush = "bust_lindwurm_tail_02"
 	},
 	wild_wyvern = {
-		Label = "荒野双足飞龙",
+		Label = "野生双足飞龙",
 		Stats = { Hitpoints = 90, Bravery = 20, MeleeSkill = 10, RangedSkill = 8, MeleeDefense = 6, RangedDefense = 5 },
 		Armor = 30,
 		Perks = []

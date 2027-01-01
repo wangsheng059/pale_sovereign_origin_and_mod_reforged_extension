@@ -133,7 +133,12 @@ F.finishFootRound <- function(b,won)
         d.Round=2;
         if (z.Pit!=null && z.Pit.UID==d.Pit) z.Pit.Phase=2;
         this.notice("首轮获胜。活下来的弟兄继续徒步迎战擂主，伤势与装备损耗保留。",d.UID);
-        if (this.queueFootRound(d)) return;
+        if (this.queueFootRound(d))
+        {
+            // Give world_state time to finish returning from Round 1 before launching Round 2.
+            this.EncounterCooldown = ::Time.getRealTimeF() + 0.8;
+            return;
+        }
         won=false;
     }
     d.Done=true;

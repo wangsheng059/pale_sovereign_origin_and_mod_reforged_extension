@@ -604,13 +604,21 @@ F.finishEncounter <- function( b, result )
     if ("Battle" in this.D.Court && this.D.Court.Battle==b.UID) this.D.Court.Battle="";
     return true;
 };
+F.EncounterCooldown <- 0.0;
 F.Hooks.Update.push(function()
 {
     local b=F.D.Encounter;
     if (b==null || F.IsPreSim || F.Loading || F.Creating || ::Tactical.isActive()) return;
     if (b.Stage=="finished") { F.finishEncounter(b,b.Resolution); return; }
-    if (b.Stage!="queued" || ::World.State.m.CombatProperties!=null || ::World.State.getMenuStack().hasBacksteps()) return;
-    if (::World.State.m.EventScreen.isAnimating() || ::World.State.m.EventScreen.isVisible()) return;
+    if (b.Stage!="queued") return;
+    if (::Time.getRealTimeF()<F.EncounterCooldown) return;
+    local ws=::World.State;
+    if (ws==null || ws.m.CombatProperties!=null || ws.isInLoadingScreen() || ws.getMenuStack().hasBacksteps()) return;
+    if (::LoadingScreen!=null && (::LoadingScreen.isVisible() || ::LoadingScreen.isAnimating())) return;
+    if (ws.m.WorldScreen==null || !ws.m.WorldScreen.isVisible() || ws.m.WorldScreen.isAnimating()) return;
+    if (ws.m.WorldTownScreen!=null && (ws.m.WorldTownScreen.isVisible() || ws.m.WorldTownScreen.isAnimating())) return;
+    if (ws.m.EventScreen!=null && (ws.m.EventScreen.isAnimating() || ws.m.EventScreen.isVisible())) return;
+    if (::World.Events!=null && ::World.Events.m.ActiveEvent!=null) return;
     F.startEncounter(b);
 });
 F.Hooks.Rebind.push(function()

@@ -93,7 +93,28 @@ F.bindFrontier <- function(h,s)
     local brush="fh_"+h.Kind+"_hub"+(h.Destroyed?"_ruins":"");
     if (::doesBrushExist(brush) && s.hasSprite("body")) s.getSprite("body").setBrush(brush);
     if ("Transient" in h) s.getSprite("body").setBrush(h.Kind=="barbarian"?"fh_exile":"fh_revival");
-    if (this.isTribe(h.Kind)) this.layer(s,"fh_war_banner",conquered?"":"fh_"+h.Kind+"_flag");
+    if (this.isTribe(h.Kind))
+    {
+        s.m.CombatLocation.Template[0] = "tactical.orc_camp";
+        s.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.Palisade;
+        s.m.CombatLocation.CutDownTrees = true;
+        s.m.CombatLocation.AdditionalRadius = 5;
+        this.layer(s,"fh_war_banner",conquered?"":"fh_"+h.Kind+"_flag",0,82);
+    }
+    else if (h.Kind=="barbarian")
+    {
+        s.m.CombatLocation.Template[0] = "tactical.barbarian_camp";
+        s.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.None;
+        s.m.CombatLocation.CutDownTrees = true;
+        s.m.CombatLocation.AdditionalRadius = 5;
+    }
+    else if (h.Kind=="undead" && ("Transient" in h))
+    {
+        s.m.CombatLocation.Template[0] = "tactical.ruins";
+        s.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.None;
+        s.m.CombatLocation.CutDownTrees = true;
+        s.m.CombatLocation.AdditionalRadius = 5;
+    }
     if (!conquered) s.m.Description=this.Frontiers[h.Kind][1]+"的核心据点。"+"摧毁附属设施可切断补给，削减守军。";
 };
 F.directAlliance <- function(a,id,yes)

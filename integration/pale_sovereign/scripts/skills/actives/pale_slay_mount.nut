@@ -72,13 +72,22 @@ this.pale_slay_mount <- ::inherit("scripts/skills/skill", {
     // 场上没有骑兵时不占技能栏
     function isHidden()
     {
+        local c = this.getContainer();
+        local actor = (c == null || ::MSU.isNull(c)) ? null : c.getActor();
+        // Item stash/shop tooltip previews evaluate isHidden() after unequipping a cloned weapon from dummy player.
+        if (actor == null || ::MSU.isNull(actor))
+            return false;
         local M = ::PaleSovereign.Mounts;
-        return ::Tactical.isActive() && !M.Battle.HasRiders || !M.isWalker(this.getContainer().getActor()) || this.skill.isHidden();
+        return ::Tactical.isActive() && !M.Battle.HasRiders || !M.isWalker(actor) || this.skill.isHidden();
     }
 
     function isUsable()
     {
-        return this.skill.isUsable() && ::PaleSovereign.Mounts.isWalker(this.getContainer().getActor());
+        local c = this.getContainer();
+        local actor = (c == null || ::MSU.isNull(c)) ? null : c.getActor();
+        if (actor == null || ::MSU.isNull(actor))
+            return false;
+        return this.skill.isUsable() && ::PaleSovereign.Mounts.isWalker(actor);
     }
 
     function getTooltip()
@@ -86,7 +95,9 @@ this.pale_slay_mount <- ::inherit("scripts/skills/skill", {
         local ret = this.getDefaultTooltip();
         ret.push({ id = 10, type = "text", icon = "ui/icons/special.png", text = "必中身体；坐骑承伤 " + ::MSU.Text.colorPositive("×2") + "（至少 " + ::MSU.Text.colorPositive("50%") + " 无视鞍甲），骑手承伤减半" });
         ret.push({ id = 11, type = "text", icon = "ui/icons/special.png", text = "打垮坐骑令目标坠马，且战后不可俘获" });
-        if (this.hasAdjacentPenalty(this.getContainer().getActor().getCurrentProperties()))
+        local c = this.getContainer();
+        local actor = (c == null || ::MSU.isNull(c)) ? null : c.getActor();
+        if (actor != null && !::MSU.isNull(actor) && this.hasAdjacentPenalty(actor.getCurrentProperties()))
             ret.push({ id = 12, type = "text", icon = "ui/icons/hitchance.png", text = "近身施展不便，接邻目标命中 " + ::MSU.Text.colorNegative("-" + this.m.AdjacentPenalty + "%") });
         return ret;
     }
@@ -96,7 +107,10 @@ this.pale_slay_mount <- ::inherit("scripts/skills/skill", {
     {
         if (_skill != this || _targetEntity == null)
             return;
-        local actor = this.getContainer().getActor();
+        local c = this.getContainer();
+        local actor = (c == null || ::MSU.isNull(c)) ? null : c.getActor();
+        if (actor == null || ::MSU.isNull(actor))
+            return;
         if (this.hasAdjacentPenalty(actor.getCurrentProperties()) && actor.getTile().getDistanceTo(_targetEntity.getTile()) == 1)
             _properties.MeleeSkill -= this.m.AdjacentPenalty;
     }

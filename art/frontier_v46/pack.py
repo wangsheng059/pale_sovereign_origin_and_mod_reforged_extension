@@ -204,9 +204,13 @@ def world():
                 PREVIEW.setdefault("towns",[]).append(centered)
     for i,key in enumerate(("orc_bloodfang_flag","orc_mirefang_flag","orc_skullsplitter_flag","exile","revival","smuggler")):
         item=cells("flags")[i]
-        size=(35,47) if i<3 else (113,87)
-        icon=art.centered(item,size,1)
-        add("fh_"+key,art.spr(icon,-15 if i<3 else -57,111 if i<3 else 69,(165,140),0))
+        if i<3:
+            # Match vanilla banner_orcs_01..03 centered geometry (oy_m=22); Reforged adds WorldBannerYOffset=+50 on location_banner.
+            icon=art.centered(item,(42,56),1)
+            add("fh_"+key,art.spr(icon,-21,28,(56,90),22))
+        else:
+            icon=art.centered(item,(113,87),1)
+            add("fh_"+key,art.spr(icon,-57,69,(165,140),0))
         save(f"ui/fh/{key}.png",item,(56,56),2)
         PREVIEW["towns"].append(icon)
     for i,key in enumerate(("totem","totem_damaged","ruin_totem","mushroom","mushroom_burst","ruin_mushroom","obelisk_active","obelisk_spent","obelisk_broken")):

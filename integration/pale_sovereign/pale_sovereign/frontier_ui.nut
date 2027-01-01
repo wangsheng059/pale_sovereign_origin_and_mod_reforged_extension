@@ -29,10 +29,17 @@ F.frontierButtons <- function(row,h,s,loc,own)
 };
 F.northRow <- function(m,s)
 {
-    local n=this.frontierState().NorthRelation,dist=this.travelDist(s), row=this.uiLine(m,"camp."+s.getID(),s.getName(),"北地关系 "+n+" / 100 · "+this.northStanding(n)+" · "+dist+" 格",
-        "营外交涉、换物、部众火塘、剥制与荣耀决斗。","capital_barbarian",dist,99999,"北地部族");
+    local n=this.frontierState().NorthRelation,dist=this.travelDist(s), target=this.isContractTarget(s);
+    local sub="北地关系 "+n+" / 100 · "+this.northStanding(n)+" · "+dist+" 格"+(target?" · 合同目标":"");
+    local body="营外交涉、换物、部众火塘、剥制与荣耀决斗。"+(target?"\n当前活跃合同以此营地为目标；若处于停战关系，可在此强攻破盟。":"");
+    local row=this.uiLine(m,"camp."+s.getID(),s.getName(),sub,body,"capital_barbarian",dist,99999,"北地部族");
     row.art=this.frontArt("barbarian");
+    if (target) { row.highlight=true; row.tagged=true; }
     this.uiLink(row,"营地服务","northCamp",s.getID().tostring(),null,this.northService(s,0,true)?"":"无法进入。请靠近至 "+this.buildingReach(s)+" 格内，并检查当前敌意或围城。");
+    if (this.northNeutral())
+        this.uiButton(row,"强攻营地（破盟）",@() F.northBreakAndRaid(s),
+            "当前与北地处于停战/友好状态（关系 "+n+"/100），无法直接攻击"+s.getName()+"。\n确认后将撕毁停战，北地关系降至 10（血仇），北地营地与巡逻队转为敌对；之后可直接点击营地开战。",
+            s.isInCombat()?"该营地正在战斗中。":"",this.of(s));
     this.uiLocate(row,s.getTile());
 };
 F.nearFrontier <- function(m,w)
@@ -166,6 +173,10 @@ B.northCamp <- function(m,w)
         "15 解除敌意并可接普通委托。30 开放换物（含黑铁改兵）、剥制和基础招募。50 开放战兽与资深战士。70 开放荣耀决斗、高级合同和名器。85 开放战争猛犸与血盟荣典（协防队与冠军/巨兽局）。","capital_barbarian");
     if (n<15) F.uiButton(r,"议和",@() F.northParley(site,false),F.uiCash(F.northParleyPrice(false),"关系升至 15。每次血仇只可议和一次。"),z.TrucePaid || z.War?"当前不能议和。":"");
     else F.uiButton(r,"献礼",@() F.northParley(site,true),F.uiCash(F.northParleyPrice(true),"北地关系 +5。"),F.D.Day<z.GiftDay+10?"第 "+(z.GiftDay+10)+" 天可再次献礼。":n>=100?"关系已经到顶。":"");
+    if (F.northNeutral())
+        F.uiButton(r,"强攻营地（破盟）",@() F.northBreakAndRaid(site),
+            "当前与北地处于停战/友好状态（关系 "+n+"/100），无法直接攻击"+site.getName()+"。\n确认后将撕毁停战，北地关系降至 10（血仇），北地营地与巡逻队转为敌对；之后可直接点击营地开战。",
+            site.isInCombat()?"该营地正在战斗中。":"",F.of(site));
     F.uiNorthCaptive(m,site,r);
     if ("uiChallenge" in F) F.uiChallenge(m,site);
     foreach (entry in [["northTrade","北地换物场",30],["northHire","部众火塘",30],["northCraft","北地剥制师",30],["northBarber","战纹理发师",30],["northJobs","部落委托",15],["northBlood","血盟荣典",85]])
