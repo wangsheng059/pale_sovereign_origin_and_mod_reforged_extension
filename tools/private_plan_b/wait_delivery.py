@@ -125,6 +125,8 @@ def audit(folder, table, selected):
                 c["immediate"] += bool(w["immediate"])
                 c["immediateAttack"] += bool(w["immediate"] and w["immediate"]["attacks"])
                 c["loss"] += w["loss"]
+                c["entryLoss"] += w["entryLoss"]
+                c["entryKilled"] += w["entryKilled"]
                 c["killed"] += w["killed"]
                 c["strictPair"] += bool(w["gap"] == 0 and w["attacks"] and w["nextAttacks"])
                 c["observedWithoutExecution"] += not item["executed"]

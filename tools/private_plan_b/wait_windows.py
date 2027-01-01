@@ -60,8 +60,13 @@ def windows(trial):
         rnd, who = e["round"], e["actor"]
         assert (rnd,who) not in keys, ("Repeated wait",rnd,who)
         keys.add((rnd,who))
-        request = next(a for a in reversed(events[:i]) if a["actor"] == who and a["round"] == rnd
-                       and a["event"] == "request")
+        request_at = next(j for j in range(i-1, -1, -1) if events[j]["actor"] == who
+                          and events[j]["round"] == rnd and events[j]["event"] == "request")
+        request = events[request_at]
+        # Turn-end effects can deal damage inside entityWaitTurn, before the
+        # accepted wait is logged. Keep it separate from incoming attacks.
+        entry = [a for a in events[request_at+1:i] if a["actor"] == who]
+        ticks = [a for a in entry if a["event"] == "damage"]
         args = request["detail"].split("/")
         queue = [int(u) for u in args[1].split(",") if u]
         assert args[0] == "true" and not request["spent"]
@@ -109,6 +114,9 @@ def windows(trial):
         assert len(used) <= 1 and all(b=="15/15/15" for b in bonuses)
         yield dict(wait=e,request=request,queue=queue,order=order,source=sources.get((rnd,who)), immediate=immediate,
                    localConsidered=reasons[rnd,who,request["ap"]],resumeEnd=finish,
+                   entryLoss=sum(int(a["detail"]) for a in ticks),
+                   entryKilled=any(a["hp"]<=0 for a in ticks),
+                   entrySources=[a["detail"] for a in entry if a["event"]=="damageCause"],
                    interveningTurns=sum(i<j<end for j in slots),
                    loss=sum(int(a["detail"]) for a in harm),
                    killed=any(a["hp"]<=0 for a in harm),
@@ -125,6 +133,9 @@ def count(items):
     for row in items:
         c["accepted"] += 1
         c["exposedLoss"] += row["loss"]
+        c["entryLoss"] += row["entryLoss"]
+        c["entryKilled"] += row["entryKilled"]
+        c["entryDamaged"] += row["entryLoss"] > 0
         c["deadWaiting"] += row["killed"]
         c["resumed"] += row["resumed"] is not None
         c["last"] += not any(t != row["wait"]["actor"] for t in row["queue"])
@@ -161,7 +172,8 @@ def extract(path):
     for idx,(trial,report) in enumerate(zip(raw,reports,strict=True)):
         rows = list(windows(trial))
         counts = count(rows)
-        for k in ("accepted","resumed","exposedLoss","deadWaiting","backToBack","noFoeBetween"):
+        for k in ("accepted","resumed","exposedLoss","entryLoss","entryKilled","entryDamaged",
+                  "deadWaiting","backToBack","noFoeBetween"):
             assert counts[k] == report["wait"][k], (path,idx,k,counts[k],report["wait"][k])
         assert counts["skillResumes"] <= report["wait"]["skillResumes"]
         yield dict(file=path.stem,trial=idx,mode=report["stats"]["mode"],seed=report["stats"]["seed"],
