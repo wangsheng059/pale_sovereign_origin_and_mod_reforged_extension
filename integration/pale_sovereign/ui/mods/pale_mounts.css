@@ -702,16 +702,16 @@
 .world-screen .topbar-options-module > .pale-mounts-button
 {
     position: absolute;
-    top: 0.8rem;
+    top: 0.4rem;
     right: 100%;
     margin-right: 0.8rem;
-    width: 11.6rem;
-    height: 3.5rem;
+    width: 14.5rem;
+    height: 4.4rem;
 }
 
 .world-screen .pale-mounts-button > .label
 {
-    font-size: 1.55rem;
+    font-size: 1.95rem;
     white-space: nowrap;
 }
 

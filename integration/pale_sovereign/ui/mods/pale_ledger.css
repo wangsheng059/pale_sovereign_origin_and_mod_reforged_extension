@@ -1,4 +1,4 @@
-/* 亡者账簿统一外观。木板、铁边、皮革面板、按钮、进度条、石像都引用游戏原版贴图，不另外打包。
+/* 亡者营地统一外观。木板、铁边、皮革面板、按钮、进度条、石像都引用游戏原版贴图，不另外打包。
    内嵌浏览器是 Chrome 45：不用 grid、gap、CSS 变量和 sticky。 */
 
 .world-event-screen.pale-camp-mode > .l-dialog-container
@@ -2264,14 +2264,14 @@
 {
     position: absolute;
     right: -0.7rem;
-    top: -0.7rem;
-    min-width: 2.0rem;
-    height: 2.0rem;
-    line-height: 2.0rem;
+    top: -0.3rem;
+    min-width: 2.5rem;
+    height: 2.5rem;
+    line-height: 2.5rem;
     padding: 0 0.4rem;
-    border-radius: 1.0rem;
+    border-radius: 1.3rem;
     text-align: center;
-    font-size: 1.25rem;
+    font-size: 1.55rem;
     font-weight: bold;
     color: #08201d;
     background: radial-gradient(circle at 40% 30%, #c6fff3, #4dc0ae);
@@ -2279,7 +2279,7 @@
     pointer-events: none;
 }
 
-/* 打开账簿时把大地图压暗 */
+/* 打开营地时把大地图压暗 */
 .world-event-screen.pale-camp-mode
 {
     background-color: rgba(3, 6, 8, 0.58);
@@ -2450,3 +2450,52 @@
     line-height: 3.6rem;
     font-size: 1.5rem;
 }
+
+/* Resource notes: one labelled line for each use, source or limit. */
+.pl-tip.is-rich { width: 41rem; max-width: 41rem; padding: 1.1rem 1.5rem 1.2rem; }
+.pl-tip.is-rich b { display: block; font-size: 1.85rem; line-height: 2.8rem; color: #ffe7a8; }
+.pl-tip.is-rich p { position: relative; margin: 0.3rem 0 0; padding-left: 5rem; font-size: 1.56rem; line-height: 2.35rem; color: #ece0c4; }
+.pl-tip.is-rich p i { position: absolute; left: 0; font-style: normal; color: #c9ad74; }
+.pf-ri[data-tip]:hover { box-shadow: 0 0 0 0.15rem #6fc9ba; }
+
+/* Before the oath the ledger opens with the two routes and only what can be done now. */
+.pl-routes, .pl-now, .pl-later { position: absolute; left: 0; right: 0; }
+.pl-routes { top: 0; height: 23.6rem; }
+.pl-now { top: 25rem; height: 20.9rem; }
+.pl-later { top: 47.3rem; height: 14.1rem; }
+.pl-routes .pl-card {
+    position: absolute; top: 5rem; width: 36.4rem; height: 11.6rem; margin: 0;
+    background: url("coui://gfx/ui/skin/list_item_03.png") center / 100% 100% no-repeat;
+}
+.pl-card.is-0 { left: 1.5rem; }
+.pl-card.is-1 { right: 1.5rem; }
+.pl-card > i { position: absolute; left: 0.8rem; top: 0.8rem; width: 13.6rem; height: 10rem; overflow: hidden; }
+.pl-card > i > img { left: -5.4rem; top: 0; width: auto; height: 10rem; max-width: none; }
+.pl-card.is-1 > i > img { left: -8.2rem; }
+.pl-routes .pl-card > b { left: 15.6rem; top: 1rem; font-size: 1.9rem; line-height: 2.6rem; color: #ffe7a8; }
+.pl-card > p { position: absolute; left: 15.6rem; right: 1rem; top: 4.1rem; margin: 0; font-size: 1.5rem; line-height: 2.3rem; color: #d8ccb0; }
+.pl-routes .pl-act.is-main {
+    position: absolute; left: 50%; margin-left: -13rem; bottom: 1.3rem; width: 26rem; font-size: 1.65rem; color: #ffe5ad;
+    background-image: url("coui://gfx/ui/skin/button_04_default.png");
+}
+.pl-routes .pl-act.is-main:hover { color: #fff3c8; background-image: url("coui://gfx/ui/skin/button_04_hovered.png"); }
+.pl-now .pl-scroll { position: absolute; left: 1.5rem; right: 1.1rem; top: 4.7rem; bottom: 1rem; font-size: 0; }
+.pl-now .pl-item { display: inline-block; vertical-align: top; width: 36.2rem; margin: 0 0 0.3rem; }
+.pl-now .pl-item:nth-child(odd) { margin-right: 1.6rem; }
+.pl-later > p { position: relative; margin: 0; padding-left: 15rem; line-height: 2.9rem; font-size: 1.5rem; color: #a99f8b; white-space: nowrap; }
+.pl-later > p > i { position: absolute; left: 0; font-style: normal; color: #e0a07c; }
+
+.pl-route { position: absolute; top: 0; bottom: 0; width: 59.6rem; padding: 1.2rem; }
+.pl-route.is-0 { left: 0; }
+.pl-route.is-1 { right: 0; }
+.pl-route .pl-pic { height: 18.4rem; margin: 0; overflow: hidden; }
+.pl-route .pl-pic > img { position: static; display: block; width: 100%; height: auto; }
+.pl-route .pl-pic > div {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 3.4rem 1.6rem 1rem; font-size: 1.6rem; line-height: 2.4rem; color: #e2d6bb;
+    background: -webkit-linear-gradient(top, rgba(0, 0, 0, 0), rgba(4, 8, 9, 0.94) 65%);
+}
+.pl-route .pl-pic b { display: block; font-size: 2.5rem; line-height: 3.4rem; letter-spacing: 0.1em; color: #ffe7a8; }
+.pl-line { position: relative; padding: 1.3rem 0.6rem 1.3rem 13.2rem; border-bottom: 0.1rem solid rgba(120, 102, 74, 0.35); font-size: 1.8rem; line-height: 2.6rem; color: #ece0c4; }
+.pl-line > i { position: absolute; left: 0.6rem; font-style: normal; color: #c9ad74; }
+.pl-line.is-hot { color: #a4efdf; }
+.pl-line.is-no, .pl-line.is-no > i { color: #d9a487; }

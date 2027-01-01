@@ -565,8 +565,8 @@ S.campPanel <- function( _event, _screen )
         _screen.Text += "\n\n" + (site == null ? "附近没有登记地点。" : "") + this.SiteRule;
 };
 
-// 登记地点的说明（营地账簿、征召页和读档提示共用）
-S.SiteRule <- "登记地点：打赢一仗的战场会自动登记（就是交战的那一格，地图上没有标记）；清剿过的古代遗址、亡灵墓地，以及随从、野心和事件给出的遗址线索也会登记。站在登记地点 2 格以内打开账簿，可以征召常驻亡灵，每处只能征召一次；古代遗址与普通野外营地的宝物、缚魂锁链、古代魂玉与封魂灵匣会在攻破后自动结算并弹出事件说明。";
+// 登记地点的说明（亡者营地、征召页和读档提示共用）
+S.SiteRule <- "登记地点：打赢一仗的战场会自动登记（就是交战的那一格，地图上没有标记）；清剿过的古代遗址、亡灵墓地，以及随从、野心和事件给出的遗址线索也会登记。站在登记地点 2 格以内打开亡者营地，可以征召常驻亡灵，每处只能征召一次；古代遗址与普通野外营地的宝物、缚魂锁链、古代魂玉与封魂灵匣会在攻破后自动结算并弹出事件说明。";
 
 S.adjustTownRelation <- function( _town, _delta, _reason )
 {
@@ -586,7 +586,7 @@ local function eventIllustrationVariant( _stem, _step )
 }
 
 // 页面自己已带上一级按钮时不重复添加
-S.LedgerBackTexts <- ["回到亡灵古堡", "回到盐窖", "合上油布", "返回选择亡灵", "翻阅亡者账簿"];
+S.LedgerBackTexts <- ["回到亡灵古堡", "回到盐窖", "合上油布", "返回选择亡灵", "回到亡者营地"];
 
 S.ledgerBack <- function( _screen )
 {
@@ -697,7 +697,7 @@ S.renderEvent <- function( _event, _screen )
         case "result":
             art = _event.m.PaleArt;
             _screen.Text = _event.m.Message;
-            this.option(_screen, "翻阅亡者账簿", @() "@camp");
+            this.option(_screen, "回到亡者营地", @() "@camp");
             break;
 
         case "oath":
@@ -901,7 +901,7 @@ S.renderEvent <- function( _event, _screen )
             this.option(_screen, "“先别打扰它，等它练完这套剑法。”", function()
             {
                 S.set("CrownDeferred", 1);
-                return "你示意守夜人退回篝火旁，静静看着它在月光下收招归位。\n\n（下次在古代遗址附近打开亡者营地账簿时可再次触发）";
+                return "你示意守夜人退回篝火旁，静静看着它在月光下收招归位。\n\n（下次在古代遗址附近打开亡者营地时可再次触发）";
             });
             break;
 
@@ -1248,6 +1248,6 @@ S.renderEvent <- function( _event, _screen )
         return;
     }
     if (closing)
-        this.option(_screen, _screen.ID == "camp" ? "合上账簿" : "返回营地",
+        this.option(_screen, _screen.ID == "camp" ? "离开营地" : "返回营地",
             _screen.ID == "whispers" ? function() { S.set("WhispersAfter", S.worldHours() + 24); return null; } : @() null);
 };

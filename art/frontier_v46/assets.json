@@ -32,7 +32,7 @@
     "sheet": "gfx/pale_frontier_v46.png",
     "atlas_wh": [
       2048,
-      1024
+      2048
     ],
     "sprite_count": 184
   },

@@ -668,7 +668,7 @@ S.soulboundPanel <- function( _screen )
     }
     if (list.len() > 0)
         this.option(_screen, "放走" + list[0].Name + "（不扣链）", @() S.dropSoulbound(0));
-    this.option(_screen, list.len() > 0 ? "稍后再决定" : "翻阅亡者账簿", @() "@camp");
+    this.option(_screen, list.len() > 0 ? "稍后再决定" : "回到亡者营地", @() "@camp");
 };
 
 // ---------------------------------------------------------------------------
@@ -724,7 +724,7 @@ S.shacklePanel <- function( _screen )
         this.craftRow(_screen, { verb = "打造", name = "用" + material.Name + "打造", icon = icon, sub = material.Count + " 件" + material.Name, kind = "缚魂镣铐", traits = traits,
             cost = [this.craftChain(1), { icon = icon, name = material.Name, need = material.Count, have = this.countItems(material.ID), tip = "" }] }, @() S.forgeShackle(material));
     }
-    this.option(_screen, "翻阅亡者账簿", @() "@camp");
+    this.option(_screen, "回到亡者营地", @() "@camp");
 };
 
 // Cheat-death dispatcher run inside MV_onBeforeDeathConfirmed (while IsDying is still false).
@@ -873,7 +873,7 @@ S.refinePanel <- function( _screen )
             return "@refine_confirm";
         });
     }
-    this.option(_screen, "翻阅亡者账簿", @() "@camp");
+    this.option(_screen, "回到亡者营地", @() "@camp");
 };
 
 // 二次确认：选中的亡灵存在 S.RefineTarget（弱引用，只在本次打开账簿期间有效）

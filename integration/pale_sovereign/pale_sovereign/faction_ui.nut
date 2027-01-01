@@ -123,7 +123,7 @@ F.openPanel <- function( site=null, mode="news", source="", anchor="" )
     if (!(page in this.WindowBuilders)) return false;
     ::Tooltip.hide();
     local w={ Token=++this.WindowNumber, Version=0, Seq=0, Ops={}, Page="", Label="", Object="", Focus="", Stack=[], Prompt=null,
-        Receipt="", Ledger=ledger, Source=source, Tabbed=false, Locked=false, Paused=false, Busy=false, Picks=[], Form="", Temp=null, Model=null };
+        Receipt="", Ledger=ledger, Source=source, Tabbed=false, Guide=false, Locked=false, Paused=false, Busy=false, Picks=[], Form="", Temp=null, Model=null };
     this.Window=w;
     this.windowPage(page,this.tabLabel(page),h==null?anchor:h.UID,anchor,false);
     if (!ledger)
@@ -132,10 +132,16 @@ F.openPanel <- function( site=null, mode="news", source="", anchor="" )
         st.setInputLocked(true);
         w.Locked=true;
     }
-    if (!this.milPage().Help && mode=="news") this.windowPage("help","操作帮助");
+    // The three-step tour opens once per campaign, over the threat page.
+    local tour=mode=="news" && !this.milPage().Help && S.MSU.ModSettings.getSetting("PaleGuide_Enabled").getValue()==true;
+    w.Guide=tour;
     try
     {
-        if (this.uiPush("openFactionMap",this.displayWindow())) return true;
+        if (this.uiPush("openFactionMap",this.displayWindow()))
+        {
+            if (tour) this.milPage().Help=true;
+            return true;
+        }
     }
     catch (e) { ::logError("[FactionHub] open "+page+": "+e); }
     this.uiFinish();
@@ -201,6 +207,13 @@ F.uiVisible <- function( p )
 {
     return p!=null && !::MSU.isNull(p) && p.isAlive() && ::World.State.getPlayer().isAbleToSee(p);
 };
+// Shown instead of an empty list: what the page is for, how to fill it and one place to go next.
+F.uiBlank <- function( model, title, note, button, page, steps=null, numbered=false )
+{
+    model.empty=title+"\n"+note;
+    model.blank <- { title=title, note=note, button=button, page=page, steps=steps==null?[]:steps, numbered=numbered, head="", body="", art="" };
+    return model.blank;
+};
 F.uiKnown <- function( h )
 {
     local s=this.site(h);
@@ -227,8 +240,9 @@ F.displayWindow <- function()
     foreach (n in this.D.News) if (n.Until>=this.D.Day && (n.Key=="warning" || n.Key=="distress")) ++count;
     local m={ token=w.Token, version=w.Version, day=this.D.Day, page=w.Page, context=w.Object, title=w.Label, focus=w.Focus, level=w.Stack.len(),
         tabs=this.uiTabs(), rows=[], cash=::World.Assets.getMoney(), banner=this.uiArt("intel"), todo=count, status=w.Receipt,
-        source=w.Source, hint="", empty="这一栏暂时没有新的情报。", ask=null, keyHelp=this.uiKey("open_faction_intel") };
+        source=w.Source, hint="", empty="这一栏暂时没有新的情报。", ask=null, guide=w.Guide, keyHelp=this.uiKey("open_faction_intel") };
     w.Receipt="";
+    w.Guide=false;
     this.WindowBuilders[w.Page](m,w);
     w.Model=m;
     return m;

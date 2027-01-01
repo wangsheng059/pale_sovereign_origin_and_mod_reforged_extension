@@ -17,24 +17,25 @@
 .world-screen .topbar-options-module > .pale-camp-button
 {
     position: absolute;
-    top: 0.8rem;
+    top: 0.4rem;
     right: 100%;
     margin-right: 0.8rem;
-    width: 11.6rem;
-    height: 3.5rem;
+    width: 14.5rem;
+    height: 4.4rem;
 }
 
 .world-screen .pale-camp-button > .label
 {
-    font-size: 1.55rem;
-    text-align: center;
+    font-size: 1.95rem;
+    text-align: left;
+    text-indent: 1.1rem;
     white-space: nowrap;
 }
 
 .world-screen .pale-camp-button > .label > .pale-camp-caption
 {
     position: relative;
-    top: 0.45rem;
+    top: 0.55rem;
     font-weight: 700;
     pointer-events: none;
 }
@@ -54,9 +55,11 @@
 {
     content: "";
     display: inline-block;
-    width: 1.75rem;
-    height: 1.75rem;
-    margin-right: 0.3rem;
+    position: relative;
+    top: 0.6rem;
+    width: 2.2rem;
+    height: 2.2rem;
+    margin-right: 0.4rem;
     vertical-align: -0.25rem;
     background: url("coui://gfx/ui/icons/pale_camp.png") center / contain no-repeat;
 }

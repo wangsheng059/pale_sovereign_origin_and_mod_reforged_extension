@@ -265,7 +265,7 @@
     var PALE_UI_PREFIX_RE = /^\[\[PALE_UI\|([^|\]]+)\|([^|\]]+)(?:\|([^\]]*))?\]\]/;
     var PALE_DESC_TAG_RE = /\[\[DESC:([\s\S]*?)\]\]$/;
     var PALE_IMG_TAG_RE = /\[img\]([^\[]+)\[\/img\]/i;
-    var PALE_BACK_BTN_RE = /^(合上账簿|合上油布|返回营地|返回上一页|回到亡者营地|回到亡灵古堡|回到盐窖|翻阅亡者账簿|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|返回亡灵名册|再想想)$/;
+    var PALE_BACK_BTN_RE = /^(离开营地|合上油布|返回营地|返回上一页|回到亡者营地|回到亡灵古堡|回到盐窖|稍后再决定|返回选择亡灵|返回选择分支|返回炼化名单|返回亡灵名册|再想想)$/;
     var PALE_COST_HINT_RE = /(点|枚|条|金|克朗|工具|铜锭|金锭|恢复|移除|注入|换取|换\s*\d|伤势|封存|经验|生命|伤害|单名|全队|全体|物品栏|急修|拆解)/;
     var PALE_PAGE_SIZE = 9;
 
@@ -420,7 +420,7 @@
         var prevBtn = $('<div class="ui-control button pale-camp-btn pale-camp-nav-btn pale-camp-nav-prev">上页</div>');
         var pageInd = $('<div class="pale-camp-page-indicator">1 / 1</div>');
         var nextBtn = $('<div class="ui-control button pale-camp-btn pale-camp-nav-btn pale-camp-nav-next">下页</div>');
-        var backBtn = $('<div class="ui-control button pale-camp-btn pale-camp-nav-btn pale-camp-nav-back">合上账簿</div>');
+        var backBtn = $('<div class="ui-control button pale-camp-btn pale-camp-nav-btn pale-camp-nav-back">离开营地</div>');
         navBar.append(prevBtn).append(pageInd).append(nextBtn).append(backBtn);
         rightCol.append(slotsBox).append(navBar);
 
@@ -954,7 +954,7 @@
         ui.backBtn.off("click mouseenter");
         if (backEntry !== null) {
             var backPlain = paleStripBBCode(String(backEntry.text || "").replace(PALE_DESC_TAG_RE, ""));
-            var isCloseBook = (backPlain === "合上账簿");
+            var isCloseBook = (backPlain === "离开营地");
             ui.backActionId = backEntry.id;
             ui.backBtn.removeClass("is-disabled").text(backPlain);
             ui.backBtn.on("click", function () {
@@ -971,7 +971,7 @@
                 setPreview({
                     title: backPlain,
                     cost: "快捷键：Esc",
-                    desc: isCloseBook ? "合上亡者账簿并返回世界地图。" : "返回上一级营地或古堡管理界面。"
+                    desc: isCloseBook ? "离开亡者营地，返回世界地图。" : "返回上一级营地或古堡管理界面。"
                 });
             });
         } else {
@@ -992,7 +992,7 @@
             if (ui.backActionId !== null) {
                 ev.preventDefault();
                 ev.stopPropagation();
-                if (ui.backBtn && ui.backBtn.text() === "合上账簿") {
+                if (ui.backBtn && ui.backBtn.text() === "离开营地") {
                     self.mPaleCampClosing = true;
                     self.mContainer.addClass("is-pale-closing");
                 }

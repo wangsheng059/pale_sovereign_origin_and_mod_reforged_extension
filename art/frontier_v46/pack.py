@@ -42,6 +42,9 @@ GRID = {
     "relics": ((506,1022),(504,)),
     "stained": ((486,1004),(504,)),
 }
+# World map frames, in pixels at native scale. Vanilla camps span about 200-300 x 140-230.
+MAP_HUB = (328,288)
+MAP_BAND = (254,196)
 DIM = {"flags":(3,2),"provisions":(4,4),"mantles":(4,3)}
 RESIZE = Image.Resampling.LANCZOS
 
@@ -198,9 +201,9 @@ def world():
                 label=key+"_"+part+("_ruins" if y else "")
                 if not y and index==0: save(f"ui/fh/capital_{key}.png",item,(64,56),2)
                 save(f"ui/fh/fh_{label}.png",item,(80,70),2)
-                width,height=(146,128) if not index else (102,90)
+                width,height=MAP_HUB if not index else art.MAP_SITE
                 centered=art.centered(item,(width,height),1)
-                add("fh_"+label,art.spr(centered,-width//2,round(height*.77),(168,148),0))
+                add("fh_"+label,art.map_spr(centered))
                 PREVIEW.setdefault("towns",[]).append(centered)
     for i,key in enumerate(("orc_bloodfang_flag","orc_mirefang_flag","orc_skullsplitter_flag","exile","revival","smuggler")):
         item=cells("flags")[i]
@@ -209,18 +212,17 @@ def world():
             icon=art.centered(item,(42,56),1)
             add("fh_"+key,art.spr(icon,-21,28,(56,90),22))
         else:
-            icon=art.centered(item,(113,87),1)
-            add("fh_"+key,art.spr(icon,-57,69,(165,140),0))
+            icon=art.centered(item,MAP_BAND,1)
+            add("fh_"+key,art.map_spr(icon))
         save(f"ui/fh/{key}.png",item,(56,56),2)
         PREVIEW["towns"].append(icon)
     for i,key in enumerate(("totem","totem_damaged","ruin_totem","mushroom","mushroom_burst","ruin_mushroom","obelisk_active","obelisk_spent","obelisk_broken")):
         item=cells("siege")[i]
-        size=(58,97) if i<2 else (75,40) if i in (2,5) else (65,65) if i<6 else (102,90)
+        size=(58,97) if i<2 else (75,40) if i in (2,5) else (65,65) if i<6 else art.MAP_SITE
         icon=ImageOps.contain(item.convert("RGBa"),size,method=RESIZE).convert("RGBA")
         x,y=-(icon.width//2),icon.height
-        if i>=6: y=round(icon.height*.77)
         if i in (2,5): y//=2
-        add("fh_"+key,art.spr(icon,x,y,(164,154),0,i in (2,5)))
+        add("fh_"+key,art.map_spr(icon) if i>=6 else art.spr(icon,x,y,(164,154),0,i in (2,5)))
         save(f"ui/fh/{key}.png",item,(56,56),2)
         PREVIEW.setdefault("props",[]).append(icon)
     for i,key in enumerate(("snow","granite","rivets","rock","crack","edict_ring","rune","soul_flame","spores","mushroom_burst")):
@@ -290,7 +292,7 @@ def main():
     icons()
     info=art.pack("pale_frontier_v46",BRUSHES)
     for key,cols,cell in (("hands",6,(124,124)),("equipment",6,(122,99)),("icons",10,(61,61)),
-                          ("towns",8,(150,132)),("props",5,(142,108)),("banners",3,(320,128))):
+                          ("towns",6,(332,292)),("props",5,(142,108)),("banners",3,(320,128))):
         art.sheet(PREVIEW[key],cols,cell,"frontier_"+key)
     assert len(USED)==len(list(MASTERS.glob("*.png")))
     for path,size in FILES.items():

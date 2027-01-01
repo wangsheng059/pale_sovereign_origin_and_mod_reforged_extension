@@ -127,6 +127,14 @@ def spr(im,x,y,canvas=(184,148),offset=35,decal=False):
             "is_decal":decal,"oy_m":offset}
 
 
+# Facility frame on the world map, native scale. 2.25 times the first release (1.5 x 1.5).
+MAP_SITE = (230,202)
+def map_spr(im):
+    # Vanilla settlements are centred on their tile, slightly above the middle.
+    w,h=im.size
+    return spr(im,-w//2,round(h*.56),(w+26,h+26),0)
+
+
 def icon(im,n=56,lift=0,margin=1):
     sprite=centered(im,(n,n),margin)
     return spr(sprite,-n//2,n//2+lift,(n,n),0)
@@ -282,11 +290,11 @@ def world():
     }.items():
         for i,item in enumerate(parts(stem,'world')):
             name="fh_"+labels[i%3]+("_ruins" if i>=3 else "")
-            im=centered(item,(102,90),1)
-            sprites[name]=spr(im,-51,69,(128,128),0)
+            im=centered(item,MAP_SITE,1)
+            sprites[name]=map_spr(im)
             save(centered(item,(80,70),2),UI/("fh/"+name+".png"))
             panels.append(im)
-    sheet(panels,6,(110,96),"facilities")
+    sheet(panels,6,(238,208),"facilities")
     pack("pale_fh_sites",sprites)
 
 def gear():

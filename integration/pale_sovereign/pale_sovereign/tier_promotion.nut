@@ -656,7 +656,7 @@ S.resetTierArmor <- function( _bro )
 S.tierPromote <- function( _bro, _branch )
 {
     if (!this.tierCanPromote(_bro, _branch))
-        return "升阶条件已改变。请回到账簿检查人选与材料。";
+        return "升阶条件已改变。请回到亡者营地检查人选与材料。";
     if (this.PendingPromoLook != null)
         this.commitPendingPromoLook();
 
@@ -687,7 +687,7 @@ S.tierPromote <- function( _bro, _branch )
         return "仓库没有足够空位存放换下的头盔，升阶尚未开始。";
     local background = ::new(this.SkillDir + "backgrounds/pale_" + _branch + "_background");
     if (!::MSU.isKindOf(background, "pale_tier_background"))
-        return "升阶失败，材料已退回账簿。";
+        return "升阶失败，材料已退回。";
     local skills = _bro.getSkills();
     local props = _bro.getBaseProperties();
     local oldStats = props.getClone();
@@ -859,7 +859,7 @@ S.tierPromote <- function( _bro, _branch )
             broFlags.remove("PaleHorsemanshipRolled");
         skills.update();
         ::logError("Pale Sovereign: could not prepare promotion to " + _branch + ": " + e);
-        return "升阶失败，材料已退回账簿。";
+        return "升阶失败，材料已退回。";
     }
 
     local retainedKeys = "retainedUndeadPerkKeys" in this ? this.retainedUndeadPerkKeys(_bro) : [];

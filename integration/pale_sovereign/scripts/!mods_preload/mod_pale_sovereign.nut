@@ -81,6 +81,7 @@
         ["UndeadHub", "黑石方尖碑", "启用古帝军团、黑石设施与升格征服者。"],
         ["DavkulLink", "达库尔村落与押运", "开启灯下点名、无灯夜和归来者的口供，保留原有的达库尔战役。"]
     ]) factionPage.addBooleanSetting("FactionRework_" + row[0], true, row[1], "新战役开始时锁定。" + row[2]);
+    factionPage.addBooleanSetting("PaleGuide_Enabled", true, "战区军情新手引导", "每个战役第一次打开战区军情时，用三步说明窗口怎么看。可随时开关，关闭后仍能从「操作帮助」重看。");
     factionPage.addRangeSetting("PaleRetinueLimit", 1, 1, 6, 1, "全团随军上限", "要塞征调、冥卫团、首都巡逻队和地精军事贡赋共用。");
     factionPage.addRangeSetting("PaleRetinueHireDays", 10, 10, 90, 1, "整队雇佣冷却（天）", "王庭付费分队、冥卫团和巡逻队随军征调全团共用。雇佣成功时确定下次日期，提前归建或战败不重置。免费军事贡赋、剧情援军和单人招募不受影响。");
     factionPage.addRangeSetting("PaleRetinueHireTerm", 15, 1, 90, 1, "付费随军服役天数", "王庭付费分队、亡灵古堡冥卫团和付费征调的巡逻队共用。到期归建，冷却结束后可提前换队。仅新雇佣生效。");

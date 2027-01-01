@@ -254,7 +254,7 @@
         var shell = $('<div class="pale-hub-shell"/>');
 
         var topbar = $('<div class="pale-hub-topbar"/>');
-        var brand = $('<div class="pale-hub-brand title-font-big">亡者营地 · 冥府典籍</div>');
+        var brand = $('<div class="pale-hub-brand title-font-big">亡者营地 · 冥府总览</div>');
         var mainTabs = $('<div class="pale-hub-main-tabs"/>');
         topbar.append(brand).append(mainTabs);
 

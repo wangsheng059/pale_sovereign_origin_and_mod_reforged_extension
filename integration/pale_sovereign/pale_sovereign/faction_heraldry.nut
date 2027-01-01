@@ -13,8 +13,9 @@ F.layer <- function( entity, slot, brush, atX=0, atY=0 )
     if (atX!=0 || atY!=0) entity.setSpriteOffset(slot,::createVec(atX,atY));
 };
 // Scale only custom map locations and managed facilities. The body is the pickable world sprite.
+// Our own fh_ site art is packed at its final size and stays at 1.0; native bodies and marks use this value.
 F.BuildingScale <- 1.5;
-F.BuildingReach <- ::Math.ceil(F.BuildingScale).tointeger();
+F.BuildingReach <- 2;
 F.largeBuilding <- function(s)
 {
     if (s==null || ::MSU.isNull(s)) return false;
@@ -36,6 +37,14 @@ F.scaleBuilding <- function(s)
     // Absolute values prevent compounding after a rebuild, load or ownership change.
     foreach (key in ["body","fh_frame","fh_crest","fh_war_banner"])
         if (s.hasSprite(key)) s.getSprite(key).Scale=this.BuildingScale;
+    local body=s.hasSprite("body")?s.getSprite("body").getBrush():null;
+    if (body!=null && body.Name.find("fh_")==0) s.getSprite("body").Scale=1.0;
+};
+// Hubs are drawn about 1.4 times as large as their facilities, and so is the area that selects them.
+F.pickScale <- function(s)
+{
+    local f=s.getFlags();
+    return f.has("FH_ManagedFacility") || f.has("FH_Post") ? this.BuildingScale : 2.1;
 };
 // The engine normally picks a location from the original tile, independent of sprite scale.
 // Retain the native entity priority and sample its actual footprint in inverse-scaled space.
@@ -44,7 +53,7 @@ F.pickBuilding <- function(native, pos, radius)
     local hits=native.call(::World,pos,radius);
     if (radius!=1 || hits==null || hits.len()!=0) return hits;
     local best=null, score=0.0;
-    foreach (s in ::World.getAllEntitiesAtPos(pos,120.0*this.BuildingScale))
+    foreach (s in ::World.getAllEntitiesAtPos(pos,160.0*this.BuildingScale))
     {
         if (s==null || ::MSU.isNull(s) || !s.isAlive() || s.isParty() || !this.largeBuilding(s)) continue;
         // A discovered camp can remain drawn in fog even when its troops are hidden.
@@ -52,7 +61,7 @@ F.pickBuilding <- function(native, pos, radius)
         local center=s.getPos(), x=pos.X-center.X, y=pos.Y-center.Y;
         local dist=x*x+4.0*y*y;
         if (best!=null && dist>=score) continue;
-        local probe=::createVec(center.X+x/this.BuildingScale,center.Y+y/this.BuildingScale);
+        local zoom=this.pickScale(s), probe=::createVec(center.X+x/zoom,center.Y+y/zoom);
         foreach (item in native.call(::World,probe,radius))
             if (item!=null && item.getID()==s.getID()) {best=s;score=dist;break;}
     }

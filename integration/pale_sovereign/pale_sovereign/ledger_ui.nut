@@ -29,27 +29,34 @@ S.ledgerResources <- function()
 {
     if (!this.isActive())
         return this.plainResources();
-    local M = this.mountKeeper(), corpse = "防腐尸骸", tip = "";
+    // tip：悬停说明，每行是 [小标题, 内容]
+    local M = this.mountKeeper(), limit = this.reserveLimit(), over = this.get("Reserve") > limit, corpse = [
+        ["用途", "征召和修补亡灵，喂养亡灵坐骑"],
+        ["来源", "打赢战斗后自动封存，遗体越多收得越多"],
+        ["不足", "受伤的常驻亡灵不再自动修补"],
+        ["上限", limit + "，建古堡或占领城镇可提高"]
+    ];
     if (M != null)
     {
         local quarters = M.getUndeadDailyQuarterUnits();
-        if (quarters > 0) tip = "亡灵坐骑每日消耗 " + (quarters / 4) + ["", ".25", ".5", ".75"][quarters % 4] + " 点防腐尸骸。";
+        if (quarters > 0) corpse.push(["每日", "亡灵坐骑消耗 " + (quarters / 4) + ["", ".25", ".5", ".75"][quarters % 4] + " 点"]);
     }
-    if (this.get("Reserve") > this.reserveLimit())
-    {
-        corpse += " · 超额";
-        tip += "已超过上限，暂停收入。";
-    }
-    local list = [
-        { icon = "skills/pale_corpse_shot.png", value = this.get("Reserve"), cap = " / " + this.reserveLimit(), note = corpse, low = this.get("Reserve") < 5, tip = tip },
-        { icon = "ui/items/pale/jade.png", value = this.countItems("misc.pale_jade"), cap = "", note = "古代魂玉", low = false },
-        { icon = "ui/items/pale/chain_item.png", value = this.countItems("misc.pale_chain"), cap = "", note = "缚魂锁链", low = false },
-        { icon = this.ledgerItemIcon("trade/salt_item"), value = this.countItems("misc.salt"), cap = "", note = "矿盐", low = false },
-        { icon = this.ledgerItemIcon("loot/rf_geist_tear_item"), value = this.countItems("misc.rf_geist_tear"), cap = "", note = "幽灵之泪", low = false },
-        { icon = "ui/items/pale/gold_ingot.png", value = this.countItems("loot.pale_gold_ingot"), cap = " / " + this.countItems("misc.copper_ingots"), note = "金锭 / 铜锭", low = false },
-        { icon = "ui/icons/asset_money.png", value = ::World.Assets.getMoney(), cap = "", note = "克朗", low = false }
+    if (over) corpse.push(["超额", "已超过上限，暂停收入"]);
+    return [
+        { icon = "skills/pale_corpse_shot.png", value = this.get("Reserve"), cap = " / " + limit, note = "防腐尸骸" + (over ? " · 超额" : ""), low = this.get("Reserve") < 5, tip = corpse },
+        { icon = "ui/items/pale/jade.png", value = this.countItems("misc.pale_jade"), cap = "", note = "古代魂玉", low = false,
+            tip = [["用途", "升阶、铭刻、精炼和尸妖王晋升"], ["来源", "清剿野外营地，攻下传奇地点，自建古堡定期产出"]] },
+        { icon = "ui/items/pale/chain_item.png", value = this.countItems("misc.pale_chain"), cap = "", note = "缚魂锁链", low = false,
+            tip = [["用途", "战后注魂或收编时花 1 根，也能召返阵亡的常驻亡灵"], ["来源", "开局 2 根，清剿野外营地，古堡缚魂锻台"]] },
+        { icon = this.ledgerItemIcon("trade/salt_item"), value = this.countItems("misc.salt"), cap = "", note = "矿盐", low = false,
+            tip = [["用途", "常驻亡灵的战前秘仪"], ["来源", "古堡盐窖，部分冥府军令"]] },
+        { icon = this.ledgerItemIcon("loot/rf_geist_tear_item"), value = this.countItems("misc.rf_geist_tear"), cap = "", note = "幽灵之泪", low = false,
+            tip = [["用途", "普通幽魂升阶"], ["来源", "击败幽灵和哀伤之母"]] },
+        { icon = "ui/items/pale/gold_ingot.png", value = this.countItems("loot.pale_gold_ingot"), cap = " / " + this.countItems("misc.copper_ingots"), note = "金锭 / 铜锭", low = false,
+            tip = [["用途", "金锭用于镀金和熔铸，铜锭用于打造锁链"], ["来源", "古堡金矿和冶炼厂，部分冥府军令"]] },
+        { icon = "ui/icons/asset_money.png", value = ::World.Assets.getMoney(), cap = "", note = "克朗", low = false,
+            tip = [["用途", "升阶、精炼和打造的费用"], ["来源", "合同、战利品和领地税收"]] }
     ];
-    return list;
 };
 
 // 其他起源只开放坐骑整备，顶栏换成普通物资
@@ -232,7 +239,7 @@ S.closeLedger <- function()
 
 // 首页和名册的按钮直接翻到指定页面；页面自己仍会检查条件
 S.LedgerGo <- {
-    camp = null, x_roster = null, x_sites = null, x_reserve_pick = null, refine = null,
+    camp = null, x_roster = null, x_sites = null, x_reserve_pick = null, x_routes = null, refine = null,
     x_pale_hub = @(_ev, _unit, _arg) S.HubStart = _arg,
     x_mounts_prep = null, x_mount_repair = null,
     tier_branch = @(_ev, _unit, _arg) _ev.m.TierUnit = _unit,
@@ -271,7 +278,7 @@ S.ledgerTasks <- function()
         out.push(task);
     };
     if (oath == this.Oath.None)
-        add("skills/pale_soul_bind.png", "还没有立誓", "导师学会第一个路线特技时立誓", false, {});
+        add("skills/pale_soul_bind.png", "还没有立誓", "先看两条路线，再给导师加点", true, { go = "x_routes" }, "看路线");
     if (this.campStory() != "camp")
         add("skills/pale_lantern.png", "营中有异事", "守夜的人等着你拿主意", true, { opt = "处置营中异事" });
     local recall = ::World.Flags.getAsInt("Pale.Recall.Count"), convert = ::World.Flags.getAsInt("Pale.Convert.Count");
@@ -293,7 +300,11 @@ S.ledgerTasks <- function()
             add("skills/pale_wight_order.png", "荒坟守卫可晋升尸妖王", enough ? "消耗 2 枚古代魂玉" : "还缺 " + (2 - this.countItems("misc.pale_jade")) + " 枚古代魂玉",
                 enough, enough ? { opt = "用 2 枚古代魂玉将荒坟守卫晋升" } : {});
         }
+        else if (oath == this.Oath.None && this.petGet(pet, "Promoted") == 0)
+            add("skills/pale_soul_guard.png", "带荒坟守卫参战", "胜 " + this.GuardWinsNeeded + " 仗，再备 2 枚古代魂玉可晋升", false, {});
     }
+    if (oath == this.Oath.None && this.ledgerSites().len() == 0)
+        add("skills/pale_grave_pact_status.png", "打赢第一仗", "战场会自动登记，立誓后可征召", false, {});
     if (this.canUseTierSystem())
     {
         local units = this.tierLedgerTargets(), able = 0;
@@ -364,6 +375,68 @@ S.ledgerTodoCount <- function()
 
 // ---------------- 首页 ----------------
 
+S.LockOath <- "先立誓";
+S.LockRoute <- "先立誓（勇士路线）";
+S.LockUndead <- "还没有常驻亡灵";
+
+// 立誓前的首页：能办的逐条列出，锁着的按开放条件收成三行
+S.ledgerStart <- function( _groups )
+{
+    local out = { routes = [], now = [], later = [], locked = 0 }, names = { oath = [], undead = [], place = [] }, route = 0;
+    foreach (group in _groups)
+        foreach (item in group.items)
+        {
+            if (item.off == "")
+            {
+                out.now.push(item);
+                continue;
+            }
+            ++out.locked;
+            if (item.off == this.LockRoute)
+                ++route;
+            else
+                names[item.off == this.LockOath ? "oath" : item.off == this.LockUndead ? "undead" : "place"].push(item.name);
+        }
+    foreach (row in [["oath", "立誓后"], ["undead", "有常驻亡灵后"], ["place", "有对应地点后"]])
+    {
+        local text = names[row[0]].len() == 0 ? "" : names[row[0]].reduce(@(a, b) a + "、" + b);
+        if (row[0] == "oath" && route > 0)
+            text += (text == "" ? "" : "，") + "所选路线另有 " + route + " 项";
+        if (text != "")
+            out.later.push({ when = row[1], what = text });
+    }
+    local more = this.ScourgeCombatLimit - this.CombatLimit;
+    foreach (i, side in this.ledgerRoutes())
+        out.routes.push({ name = side.name, art = side.art, desc = "点开对比两条路线。只供阅读，不会立誓。", off = "", go = "x_routes", opt = -1, unit = 0, arg = "",
+            lines = i == 0 ? ["养一名主力勇士", "常驻亡灵可逐级升阶"] : ["人多势众，每场多上 " + more + " 人", "收编敌方精锐"] });
+    return out;
+};
+
+// 两条路线对比。[小标题, 内容, 语气]：hot 重点，no 不能做
+S.ledgerRoutes <- function()
+{
+    return [
+        { name = "亡灵勇士", art = "ui/events/pale/crown.jpg", sub = "喜欢精兵、想慢慢养一名主力，选这条", rows = [
+            ["每场上阵", this.CombatLimit + " 人", "hot"],
+            ["主要玩法", "勇士吞下强敌的魂，越战越强", ""],
+            ["常驻亡灵", this.TierCost.Level + " 级起可升阶，共 " + this.TierBranches.len() + " 个分支", ""],
+            ["战后尸骸", "遗体数 ÷ 3，有防腐师时 ÷ 2", ""],
+            ["法杖蜕变", "骸骨权杖，魂火敲击伤害大增", ""],
+            ["不能做", "用尸弹、收编敌方精锐", "no"],
+            ["立誓特技", "支配亡灵（第一个路线特技）", "hot"]
+        ] },
+        { name = "亡灵天灾", art = "ui/events/pale/conquest_recruit.jpg", sub = "喜欢人海、想靠尸体和法术压垮敌人，选这条", rows = [
+            ["每场上阵", this.ScourgeCombatLimit + " 人", "hot"],
+            ["主要玩法", "尸弹砸出尸体，再把它们复活", ""],
+            ["常驻亡灵", "用死灵精炼强化，最多 " + this.ScourgeRefineMax + " 阶", ""],
+            ["战后尸骸", "遗体数 ÷ 2，有防腐师时收三分之二", ""],
+            ["法杖蜕变", "千魂法杖，衰弱术更远更省", ""],
+            ["不能做", "常驻亡灵升阶、勇士吞魂", "no"],
+            ["立誓特技", "钢铁之躯（第一个路线特技）", "hot"]
+        ] }
+    ];
+};
+
 S.buildLedgerHome <- function()
 {
     local ev = this.ledgerEvent(), texts = [], used = {}, oath = this.oath(), M = this.mountKeeper();
@@ -425,7 +498,7 @@ S.buildLedgerHome <- function()
     else
     {
         // 立誓前这一组全部锁着，原因统一写立誓，不提后面才轮到的条件
-        local lock = @(_why) oath == S.Oath.None ? "先立誓（勇士路线）" : _why;
+        local lock = @(_why) oath == S.Oath.None ? S.LockRoute : _why;
         group("勇士", pet == null ? "空棺" : "吞魂 " + this.petGet(pet, "Devours") + " / " + this.devourCap(pet));
         entry("检阅亡灵勇士", "检阅勇士", "属性、魂质、装备", "skills/pale_soul_guard.png", lock("先立誓"), "查看全部亡灵宠物的属性、已吞魂质与装备，以及完整的可缚之魂图鉴。");
         entry("魂玉铭刻", "魂玉铭刻", "铭刻与灵阶突破", "skills/pale_inscription_status.png", lock("导师身旁没有勇士"), "把古代魂玉磨成铭文刻进勇士的骨头，或突破灵阶。");
@@ -446,7 +519,7 @@ S.buildLedgerHome <- function()
     }
 
     group("编制", "常驻 " + permanent.len() + " · 编制 " + ::World.getPlayerRoster().getSize() + " / " + ::World.Assets.getBrothersMax());
-    entry({ go = "x_roster", arg = "" }, "亡灵名册", "等级、秘仪、坐骑与升阶条件", "ui/perk_groups/pale_undead_zombie.png", undead.len() == 0 ? "还没有常驻亡灵" : "", "一页看完全部亡灵的等级、伤势、秘仪、坐骑与升阶条件，选中后直接办理。");
+    entry({ go = "x_roster", arg = "" }, "亡灵名册", "等级、秘仪、坐骑与升阶条件", "ui/perk_groups/pale_undead_zombie.png", undead.len() == 0 ? this.LockUndead : "", "一页看完全部亡灵的等级、伤势、秘仪、坐骑与升阶条件，选中后直接办理。");
     if (oath == this.Oath.Champion)
     {
         find("常驻亡灵升阶");
@@ -455,9 +528,9 @@ S.buildLedgerHome <- function()
     }
     else if (oath == this.Oath.Scourge)
         entry("炼化常驻亡灵", "炼化换玉", "把老兵炼成古代魂玉", "skills/pale_soulfire_lock.png", "没有 " + this.RefineLevel + " 级以上的亡灵", "把 " + this.RefineLevel + " 级以上的常驻亡灵投入魂火，换取古代魂玉。炼化后躯壳化为骨渣，无法挽回。");
-    entry("肢体替换", "肢体替换", "移除 1 个负面特质", "skills/pale_rite_tendon.png", "还没有常驻亡灵", "换掉一名亡灵身上朽坏的部位，移除 1 个负面特质。", price(this.limbCost()));
-    entry("优质拼装", "优质拼装", "注入 1 个正面特质", "skills/pale_rite_armor.png", "还没有常驻亡灵", "拼进一副上好的防腐尸骸，随机获得 1 个正面特质。每名限 " + this.GraftLimit + " 次。", price(this.graftCost()));
-    entry("生前契约", "生前契约", "把伤残老兵转为亡灵", "skills/pale_living_bond_status.png", oath == this.Oath.None ? "先立誓" : "没有够格的伤残老兵", "带永久伤、击杀数大于 " + this.RitualMinKills + " 的活人弟兄可以转为低阶常驻亡灵：永久伤全部清除，继承 1 个生前特质。");
+    entry("肢体替换", "肢体替换", "移除 1 个负面特质", "skills/pale_rite_tendon.png", this.LockUndead, "换掉一名亡灵身上朽坏的部位，移除 1 个负面特质。", price(this.limbCost()));
+    entry("优质拼装", "优质拼装", "注入 1 个正面特质", "skills/pale_rite_armor.png", this.LockUndead, "拼进一副上好的防腐尸骸，随机获得 1 个正面特质。每名限 " + this.GraftLimit + " 次。", price(this.graftCost()));
+    entry("生前契约", "生前契约", "把伤残老兵转为亡灵", "skills/pale_living_bond_status.png", oath == this.Oath.None ? this.LockOath : "没有够格的伤残老兵", "带永久伤、击杀数大于 " + this.RitualMinKills + " 的活人弟兄可以转为低阶常驻亡灵：永久伤全部清除，继承 1 个生前特质。");
 
     if ("CaptureCamp" in this)
     {
@@ -469,10 +542,10 @@ S.buildLedgerHome <- function()
     group("辎重", M == null ? "" : "坐骑 " + (M.countMountsBy(true) + M.countMountsBy(false)));
     local idle = this.idleMounts().len();
     entry("坐骑整备", "坐骑整备", idle > 0 ? idle + " 匹没有骑手" : "配骑、鞍甲与步战切换", "skills/pale_mounted_status.png", "坐骑系统没有载入", "给名册弟兄、亡灵棺椁分配坐骑与鞍甲，确认前都可以取消。", { badge = idle });
-    entry("尸骸工坊", "尸骸工坊", "急修、拆解、骨髓膏、造骑", "skills/pale_marrow_paste.png", "先立誓", "把防腐尸骸用在急修、拆解、强化和制作亡灵坐骑上。");
+    entry("尸骸工坊", "尸骸工坊", "急修、拆解、骨髓膏、造骑", "skills/pale_marrow_paste.png", this.LockOath, "把防腐尸骸用在急修、拆解、强化和制作亡灵坐骑上。");
     local site = this.localSite(0, true);
     entry("征召常驻亡灵", "征召亡灵", site == null ? "" : site.Name, "skills/pale_summon_skeleton.png",
-        oath == this.Oath.None ? "先立誓" : (site == null ? "附近没有登记地点" : (this.get(site.Key + "Recruited") != 0 ? "这处地点已经征召过" : (reserve < this.recruitCost() ? "防腐尸骸不足" : "名册已满"))),
+        oath == this.Oath.None ? this.LockOath : (site == null ? "附近没有登记地点" : (this.get(site.Key + "Recruited") != 0 ? "这处地点已经征召过" : (reserve < this.recruitCost() ? "防腐尸骸不足" : "名册已满"))),
         "站在登记地点 2 格以内，可以从那里征召一名常驻亡灵，每处限 1 次。", price(this.recruitCost()));
     local open = this.ledgerSites();
     entry({ go = "x_sites", arg = "" }, "登记地点", open.filter(@(_, s) s.open).len() + " 处还能征召", "skills/pale_grave_pact_status.png", open.len() == 0 ? "还没有登记过地点" : "", "列出全部登记过的战场与遗址，看距离和方位，点一下就在大地图上找到它。");
@@ -504,7 +577,7 @@ S.buildLedgerHome <- function()
         if (task.count)
             ++todo;
     }
-    find("合上账簿");
+    find("离开营地");
     foreach (i, text in texts)
         if (!(i in used) && text != "")
         {
@@ -539,7 +612,7 @@ S.buildLedgerHome <- function()
                 hero.souls.push({ icon = this.Souls[i].Icon + ".png", name = this.Souls[i].Name });
         hero.slots = oath == this.Oath.Champion ? ::Math.max(0, this.devourCap(pet) - this.petGet(pet, "Devours")) : 0;
     }
-    return { groups = groups, tasks = tasks, todo = todo, hero = hero, story = this.ledgerStory(), oath = this.OathNames[oath] };
+    return { groups = groups, tasks = tasks, todo = todo, hero = hero, story = this.ledgerStory(), oath = this.OathNames[oath], start = oath == this.Oath.None ? this.ledgerStart(groups) : null };
 };
 
 S.ledgerStory <- function()
@@ -790,6 +863,8 @@ S.buildLedgerData <- function()
         data.roster <- this.buildLedgerRoster();
     else if (page == "x_acquisition")
         data.board <- this.CaptureCamp.data();
+    else if (page == "x_routes")
+        data.routes <- this.ledgerRoutes();
     else if (page == "x_sites")
         data.sites <- this.ledgerSites();
     else if (page == "tier_branch" || page == "tier_confirm")
@@ -811,6 +886,13 @@ S.addPage("x_sites", "登记地点", "camp", function( _event, _screen )
 {
     S.LastPageHint = "SITES";
     _screen.Text = S.SiteRule;
+});
+
+// 只供阅读，不会替玩家立誓
+S.addPage("x_routes", "两条路线", "camp", function( _event, _screen )
+{
+    S.LastPageHint = "ROUTES";
+    _screen.Text = "在人物界面给导师学会任一路线特技，就会立誓，之后不能更改。";
 });
 
 S.addPage("x_graft", "优质拼装", "reserve_workshop", function( _event, _screen )
@@ -878,7 +960,7 @@ S.renderEvent = function( _event, _screen )
     if (this.LedgerFrom != "x_roster" || this.LedgerUnitPages.find(_screen.ID) == null || opts.len() == 0)
         return;
     local last = opts[opts.len() - 1].Text;
-    if (["返回选择亡灵", "返回营地", "翻阅亡者账簿"].find(last) == null)
+    if (["返回选择亡灵", "返回营地", "回到亡者营地"].find(last) == null)
         return;
     opts.pop();
     this.option(_screen, "返回亡灵名册", @() "@x_roster");
@@ -930,4 +1012,4 @@ if ("MSU" in S && S.MSU != null)
         if (!S.isActive())
             return S.mountsButtonVisible() && S.openEvent("x_mounts_prep", true);
         return S.chief() != null && S.openEvent("camp", true);
-    }, "打开 / 合上亡者账簿", null, "在大地图上打开亡者营地的账簿；账簿开着时再按一次就合上。其他起源有了坐骑或鞍甲以后，这个键打开坐骑整备。");
+    }, "打开 / 离开亡者营地", null, "在大地图上打开亡者营地；营地开着时再按一次就离开。其他起源有了坐骑或鞍甲以后，这个键打开坐骑整备。");

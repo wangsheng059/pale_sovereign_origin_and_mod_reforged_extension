@@ -138,11 +138,18 @@ F.uiWatch <- function()
 F.Hooks.Hour.push(@() F.uiWatch());
 B.help <- function( m,w )
 {
-    F.milPage().Help=true;
     m.hint="在 MSU 设置的快捷键页可修改或解除绑定。返回可继续查看军情。";
     local keys=F.uiKey("open_faction_intel"),book=F.uiKey("open_ledger"),assault=F.uiKey("assault"),patrol=F.uiKey("command_patrol");
     F.uiLine(m,"intro","战区军情","["+keys+"]　查看情报与行动","点击大地图上的军情按钮即可使用。选择一条消息查看来源、时限和建议。定位只移动视角，追踪置顶最新目击，不会自动行军。没有新消息时，旧标记会过期。\n\n"+(F.uiConflict()?"军情键已冲突，请改绑。":"军情键可在 MSU 设置中绑定。"),"intel");
-    F.uiLine(m,"book",S.isActive()?"亡者账簿":"坐骑整备","["+book+"]　打开或关闭",S.isActive()?"亡者营地首页可切换到军情页，返回后继续查账。坐骑整备提供装备对比、确定与撤销。":"拥有坐骑、鞍甲、待领坐骑或已骑乘的队员时可打开整备。换装后确定生效，撤销放弃草稿。","available");
+    local tour=F.uiLine(m,"guide","重看引导","三步看懂军情窗口","左边选类别，中间选一条，右边办理。引导只作说明，不会改动任何设置。","returning");
+    F.uiButton(tour,"重看引导",function()
+    {
+        local w=F.Window;
+        w.Stack.clear();
+        w.Guide=true;
+        return F.windowPage("news",F.tabLabel("news"),"","",false);
+    });
+    F.uiLine(m,"book",S.isActive()?"亡者营地":"坐骑整备","["+book+"]　打开或关闭",S.isActive()?"亡者营地首页可切换到军情页，返回后继续查账。坐骑整备提供装备对比、确定与撤销。":"拥有坐骑、鞍甲、待领坐骑或已骑乘的队员时可打开整备。换装后确定生效，撤销放弃草稿。","available");
     F.uiLine(m,"town","攻城与领地","["+assault+"]　靠近城镇至 1 格内","在城镇或相邻格打开攻城预览或领地管理。查看不宣战。要塞使用原有入口。受管设施请从据点页查看。","sites");
     if (S.isActive()) F.uiLine(m,"command","巡逻队军令","["+patrol+"]　靠近队伍至 2 格内","可征调或归建。付费队预付 300 克朗和 1 防腐尸骸。军事贡赋免付 7 天，仍占名额。"+(S.patrolSharesConquestKey()?"当前与攻城共用快捷键，同页分组显示。":"当前与攻城分别绑定。"),"military");
     F.uiLine(m,"night","设施与夜袭","据点与设施 → 设施 → 地图定位","先找出设施，再靠近目标。夜袭和破坏受昼夜、距离、起源及委托限制。离开城镇前检查装备和粮食。","cut");
@@ -327,7 +334,7 @@ F.uiSitesRow <- function( m,h )
 B.sites <- function( m,w )
 {
     foreach (h in F.hubs()) F.uiSitesRow(m,h);
-    m.empty="还没有发现据点。靠近城镇或跟踪补给队获取情报。";
+    F.uiBlank(m,"还没有发现据点","这里列出贵族主堡、南方城邦和各族营地。\n沿道路走近，看见后就会列在这里。","附近行动","local");
 };
 F.raidBlock <- function( h,a )
 {
@@ -452,7 +459,7 @@ B.units <- function( m,w )
     local journal=F.milPage();
     foreach (uid,r in journal.Reports) F.uiMovement(m,uid,r);
     if ("Aerial" in journal) foreach (uid,r in journal.Aerial) F.uiAerial(m,uid,r);
-    m.empty="近期未见军队。\n离开视野后只保留上一次目击，24 小时后失效。";
+    F.uiBlank(m,"近期未见军队","靠近道路和城镇，更容易遇到军队和运输队。\n看见后会记在这里，离开视野只留最后一次目击。\n目击记录 24 小时后失效。","查看据点","sites");
 };
 F.uiScheme <- function( m,p,key )
 {
@@ -555,7 +562,9 @@ B["local"] <- function( m,w )
     }
     local key=w.Source=="command_patrol"?"command_patrol":"assault";
     m.hint="["+F.uiKey(key)+"] 附近行动　城镇 "+towns+(S.isActive()?" · 随军 "+patrols:"");
-    m.empty="附近没有可操作目标。请靠近城镇至 1 格内、新据点与设施至 2 格内"+(S.isActive()?"，或靠近可指挥队伍至 2 格内。":"。");
+    local reach=["城镇　走到 1 格以内","新据点与设施　走到 2 格以内"];
+    if (S.isActive()) reach.push("可指挥的队伍　走到 2 格以内");
+    F.uiBlank(m,"附近没有可操作的目标","走近以后，能做的事会列在这里","查看据点","sites",reach);
 };
 B.allies <- function( m,w )
 {
@@ -567,7 +576,18 @@ B.allies <- function( m,w )
         F.uiLink(r,"治理与专精","rule",h.UID,h);
     }
     if (S.isActive()) foreach (p in F.RetinueRegistry.list(false)) if (S.isCommandableCastleParty(p) || S.isPaleRetinueParty(p)) F.uiPatrol(m,p);
-    m.empty="尚无可管理的领地或巡逻队。";
+    local key=F.uiKey("assault"), bound=key.find("未绑定")==null;
+    local b=F.uiBlank(m,"还没有领地或随军队伍","攻下城镇后，在这里管理它和它的巡逻队","附近行动","local",[
+        "走到想打的城镇 1 格以内",
+        bound?"按 "+key+" 打开攻城预览\n也可以从「附近行动」进去":"从「附近行动」打开攻城预览",
+        "看清守军、外援和地形再宣战\n只看预览不会宣战"
+    ],true);
+    if (S.isActive())
+    {
+        b.head="领地能带来什么";
+        b.art=F.uiArt("north_day");
+        b.body="每座领地使防腐尸骸上限 +"+S.conquestTownReserveBonus(null)+"。\n统治城镇保留税收。首次屠城得 20 点防腐尸骸，但失去税收。\n巡逻队可以征调随军，每天花 "+S.PatrolDailyMoneyCost+" 克朗和 "+S.PatrolDailyCorpseCost+" 点防腐尸骸。";
+    }
 };
 F.BranchBrief <- {
     death_forge="每 8 天获得 1 枚古代魂玉，可用于冥铁骑枪。骸骨坐骑修复所需的克朗和防腐尸骸减少 25%，材料照常。",
@@ -606,5 +626,5 @@ B.history <- function( m,w )
         local r=F.uiLine(m,uid,j.Name+" · "+(j.Night?"无灯夜":"灯下点名"),"第 "+j.ClosedDay+" 天结案",F.lampOutcome(j),"bowl");
         if (j.CampUntil>F.lampHours() && F.entity(j.KnownSite)!=null) F.uiLocate(r,F.entity(j.KnownSite).getTile(),"目击地点",false);
     }
-    m.empty="还没有可回看的战报。";
+    F.uiBlank(m,"还没有战报","战区通知和已结的案子会留在这里。\n通知最多保留 40 条。","当前威胁","news");
 };

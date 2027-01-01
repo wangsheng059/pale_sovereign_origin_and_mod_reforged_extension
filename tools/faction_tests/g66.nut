@@ -22,18 +22,36 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 local flag=st.m.IsGamePaused, speed=::World.getSpeedMult(), locked=st.isInputLocked();
                 c.ok(F.windowReady(),"eligible");
                 c.ok(F.uiKey("open_faction_intel")=="未绑定 · 可点击","no binding by default");
+                // Own map art is packed at its final size. Native bodies keep the 1.5 scale, and both are used from two tiles away.
+                foreach (h in F.hubs()) if (F.isLocation(h) && F.site(h)!=null)
+                {
+                    local site=F.site(h), body=site.getSprite("body");
+                    c.ok(body.Scale==(body.getBrush().Name.find("fh_")==0?1.0:1.5) && F.buildingReach(site)==2,"map size "+h.UID);
+                }
                 c.ok(F.openPanel(),"open");
                 local a=F.Window, model=a.Model;
-                c.eq(model.page,"help","first open");
+                c.ok(model.page=="news" && model.guide && F.milPage().Help,"first open starts the tour");
                 c.ok(!F.openPanel() && !S.canOpenManualEvent(),"one window");
-                c.ok(model.rows.len()>=5 && st.isPaused() && st.isInputLocked(),"blocks map");
+                c.ok(model.rows.len()>0 && st.isPaused() && st.isInputLocked(),"blocks map");
+                model=F.uiDispatch([a.Token,a.Version,"refresh",""]);
+                c.ok(!model.guide,"tour once");
+                model=F.uiDispatch([a.Token,a.Version,"help",""]);
+                c.ok(model.page=="help" && model.rows.len()>=5,"help");
+                foreach (row in model.rows) if (row.id=="guide")
+                {
+                    local cmd=row.cmds[0];
+                    model=F.uiDispatch([a.Token,a.Version,"act",cmd.id,row.id,cmd.epoch,cmd.rate]);
+                    break;
+                }
+                c.ok(model.page=="news" && model.guide && model.level==0,"tour again");
+                model=F.uiDispatch([a.Token,a.Version,"help",""]);
                 model=F.uiDispatch([a.Token,a.Version,"back",""]);
-                c.eq(model.page,"news","back");
+                c.ok(model.page=="news" && !model.guide,"back");
                 foreach (page in ["sites","units","local","allies","history"])
                 {
                     model=F.uiDispatch([a.Token,a.Version,"tab",page]);
                     c.eq(model.page,page,"tab "+page);
-                    c.ok(model.rows.len()>0 || model.empty!="","empty notice");
+                    c.ok(model.rows.len()>0 || model.empty!="" && "blank" in model && model.blank.page in F.WindowBuilders,"empty notice");
                 }
                 // Esc closes a top-level tab and leaves a child page one step at a time.
                 model=F.uiDispatch([a.Token,a.Version,"tab","sites"]);
@@ -65,7 +83,7 @@ mod.queue([">mod_msu", ">mod_reforged", ">mod_pale_sovereign", ">mod_conquest", 
                 F.uiDispatch([a.Token,a.Version,"close",""]);
                 c.ok(F.Window==null && st.m.IsGamePaused==flag && st.isInputLocked()==locked && ::World.getSpeedMult()==speed,"unlock");
                 c.ok(F.openPanel(),"reopen");
-                c.eq(F.Window.Model.page,"news","no repeated help");
+                c.ok(F.Window.Model.page=="news" && !F.Window.Model.guide,"no repeated tour");
                 c.ok(F.uiDispatch(yes)==null && calls==1,"late response");
                 F.uiFinish();
                 local hidden=F.Enabled;

@@ -1,4 +1,4 @@
-/* 亡者账簿新版界面：统一外框与资源条、营地首页、亡灵名册、登记地点、升阶对比。
+/* 亡者营地新版界面：统一外框与资源条、营地首页、亡灵名册、登记地点、升阶对比。
    数据来自 pale_sovereign/ledger_ui.nut，操作走原事件选项（press）或直接翻页（go）。 */
 (function () {
     "use strict";
@@ -31,7 +31,8 @@
         });
         this.mDialogContainer.on("mouseenter", "[data-tip]", function () {
             var el = $(this), box = self.mDialogContainer.offset(), at = el.offset(), k = self.mPaleScale || 1;
-            tip.text(el.attr("data-tip")).addClass("is-on");
+            if (el.attr("data-rich")) tip.html(el.attr("data-rich")); else tip.text(el.attr("data-tip"));
+            tip.toggleClass("is-rich", !!el.attr("data-rich")).addClass("is-on");
             var left = (at.left - box.left) / k + el.outerWidth() / 2 - tip.outerWidth() / 2, top = (at.top - box.top) / k - tip.outerHeight() - 8;
             var max = self.mDialogContainer.width() - tip.outerWidth() - 8;
             tip.css({ left: Math.max(8, Math.min(left, max)) + "px", top: (top < 4 ? (at.top - box.top) / k + el.outerHeight() + 8 : top) + "px" });
@@ -52,8 +53,9 @@
     function drawResources(ui, list) {
         var html = "";
         for (var i = 0; i < (list || []).length; ++i) {
-            var r = list[i];
-            html += '<div class="pf-ri' + (r.low ? " is-low" : "") + '"' + (r.tip ? ' data-tip="' + esc(r.tip) + '"' : "") + ">" + pic(r.icon) + "<b>" + esc(r.value) + "<i>" + esc(r.cap) + "</i></b><span>" + esc(r.note) + "</span></div>";
+            var r = list[i], rows = "";
+            for (var k = 0; k < (r.tip || []).length; ++k) rows += "<p><i>" + esc(r.tip[k][0]) + "</i>" + esc(r.tip[k][1]) + "</p>";
+            html += '<div class="pf-ri' + (r.low ? " is-low" : "") + '"' + (rows ? ' data-tip="' + esc(r.note) + '" data-rich="' + esc("<b>" + esc(r.note) + "</b>" + rows) + '"' : "") + ">" + pic(r.icon) + "<b>" + esc(r.value) + "<i>" + esc(r.cap) + "</i></b><span>" + esc(r.note) + "</span></div>";
         }
         ui.res.html(html);
     }
@@ -65,7 +67,7 @@
         var self = this, ui = this.ensurePaleFrame(), hint = _meta[3] || "", view = VIEWS[hint];
         this.fitPaleFrame();
         ui.tip.removeClass("is-on");
-        ui.title.text(spaced(_meta[2] === "总账大厅" ? _meta[1] : hint.indexOf("INSPECT") === 0 ? "冥府典籍" : _meta[2]));
+        ui.title.text(spaced(_meta[2] === "总账大厅" ? _meta[1] : hint.indexOf("INSPECT") === 0 ? "冥府总览" : _meta[2]));
         ui.group = _meta[1];
         this.mContainer.toggleClass("pale-ledger-mode", !!view);
         var seq = ++ui.seq;
@@ -205,14 +207,27 @@
         }
         if (home.tasks.length === 0) html += '<div class="pl-none">营地里一切安静，亡灵们站在各自的位置上。</div>';
         html += '</div></div></div><div class="pl-right">';
-        for (i = 0; i < home.groups.length; ++i) {
+        function entry(it, g) {
+            var off = it.off !== "";
+            return '<div class="pl-item' + (off ? " is-off" : "") + '" data-g="' + g + '"' + act(it) + ">" + pic(it.icon) + "<b>" + esc(it.name) + "</b><span>" + esc(off ? it.off : it.sub) + "</span>" +
+                (off ? "" : it.badge > 0 ? '<div class="pl-n">' + it.badge + "</div>" : it.cost ? '<div class="pl-cost' + (it.short ? " is-short" : "") + '">' + esc(it.cost) + pic(it.costIcon) + "</div>" : "") + "</div>";
+        }
+        var start = home.start, r;
+        if (start) {
+            html += '<div class="pl-box pl-routes"><div class="pl-h">先选一条路线<small>立誓后不能更改</small></div>';
+            for (i = 0; i < start.routes.length; ++i) {
+                r = start.routes[i];
+                html += '<div class="pl-item pl-card is-' + i + '"' + act(r) + "><i>" + pic(r.art) + "</i><b>" + esc(r.name) + "</b><p>" + esc(r.lines[0]) + "<br/>" + esc(r.lines[1]) + "</p></div>";
+            }
+            html += '<div class="pl-act is-main"' + act(start.routes[0]) + '>对比两条路线</div></div><div class="pl-box pl-now"><div class="pl-h">现在能办</div><div class="pl-scroll">';
+            for (i = 0; i < start.now.length; ++i) html += entry(start.now[i], 0);
+            html += '</div></div><div class="pl-box pl-later"><div class="pl-h">以后开放<small>' + start.locked + " 项</small></div>";
+            for (i = 0; i < start.later.length; ++i) html += "<p><i>" + esc(start.later[i].when) + "</i>" + esc(start.later[i].what) + "</p>";
+            html += "</div>";
+        } else for (i = 0; i < home.groups.length; ++i) {
             var g = home.groups[i];
             html += '<div class="pl-group is-' + i + (g.items.length > 6 ? " is-tight" : g.items.length > 5 ? " is-dense" : "") + '"><div class="pl-h">' + esc(spaced(g.name)) + "<small>" + esc(g.note) + "</small></div>";
-            for (k = 0; k < g.items.length; ++k) {
-                var it = g.items[k], off = it.off !== "";
-                html += '<div class="pl-item' + (off ? " is-off" : "") + '" data-g="' + i + '"' + act(it) + ">" + pic(it.icon) + "<b>" + esc(it.name) + "</b><span>" + esc(off ? it.off : it.sub) + "</span>" +
-                    (off ? "" : it.badge > 0 ? '<div class="pl-n">' + it.badge + "</div>" : it.cost ? '<div class="pl-cost' + (it.short ? " is-short" : "") + '">' + esc(it.cost) + pic(it.costIcon) + "</div>" : "") + "</div>";
-            }
+            for (k = 0; k < g.items.length; ++k) html += entry(g.items[k], i);
             html += "</div>";
         }
         ui.main.html(html + "</div>");
@@ -236,14 +251,29 @@
         }
         items.on("mouseenter", function () { focus(items.index(this)); });
         ui.main.find("[data-act]").on("click", function () { run(acts[+$(this).attr("data-act")]); });
-        ui.hint.html("把鼠标移到条目上看说明，灰色条目会写明原因。<br/>按 B 开合账簿，方向键选择，回车进入，Esc 合上。");
+        ui.hint.html("把鼠标移到条目或资源上看说明" + (start ? "" : "，灰色条目会写明原因") + "。<br/>按 B 打开或离开营地，方向键选择，回车进入，Esc 离开。");
         ui.onArrow = function (code) {
             if (at < 0) return focus(0);
+            // 立誓前是两列：上下跨一行，左右换一格
+            if (start) return focus(Math.max(0, Math.min(items.length - 1, at + (code === 38 ? -2 : code === 40 ? 2 : code === 37 ? -1 : 1))));
             if (code === 38 || code === 40) return focus((at + (code === 40 ? 1 : items.length - 1)) % items.length);
             var g = +items.eq(at).attr("data-g"), to = g ^ 1, row = at - items.index(items.filter('[data-g="' + g + '"]').first()), there = items.filter('[data-g="' + to + '"]');
             focus(items.index(there.eq(Math.min(row, there.length - 1))));
         };
         ui.onEnter = function () { if (at >= 0) run(acts[+items.eq(at).attr("data-act")]); };
+    };
+
+    // ---------------- 两条路线 ----------------
+
+    VIEWS.ROUTES = function (ui, d) {
+        var list = d.routes || [], html = "", i, k;
+        for (i = 0; i < list.length; ++i) {
+            html += '<div class="pl-box pl-route is-' + i + '"><div class="pl-pic">' + pic(list[i].art) + "<div><b>" + esc(list[i].name) + "</b>" + esc(list[i].sub) + "</div></div>";
+            for (k = 0; k < list[i].rows.length; ++k) html += '<div class="pl-line is-' + (list[i].rows[k][2] || "plain") + '"><i>' + esc(list[i].rows[k][0]) + "</i>" + esc(list[i].rows[k][1]) + "</div>";
+            html += "</div>";
+        }
+        ui.main.html(html);
+        ui.hint.html("<b>怎么立誓</b>在人物界面给导师学会任一路线特技，就会立誓，之后不能更改。<br/>「亡灵法术精通」两条路线都能学，学它不会立誓。");
     };
 
     // ---------------- 亡灵名册 ----------------
@@ -510,7 +540,7 @@
                 .find(".pl-go").on("click", function () { var s = all[+$(this).attr("data-i")]; self.goPaleLedger("map", s.x, String(s.y)); });
         }
         draw();
-        ui.hint.html("<b>登记地点</b>点「看地图」会合上账簿，把大地图镜头移到那里，并用魂火圈出位置。<br/>Esc 返回营地。");
+        ui.hint.html("<b>登记地点</b>点「看地图」会离开营地，把大地图镜头移到那里，并用魂火圈出位置。<br/>Esc 返回营地。");
     };
 
     // ---------------- 升阶对比 ----------------

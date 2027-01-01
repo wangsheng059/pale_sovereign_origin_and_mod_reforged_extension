@@ -117,7 +117,8 @@ B.jobs <- function( m,w )
             if (k=="C2" && !fixed) F.uiOfferJob(m,k,h,v,true);
         }
     }
-    m.empty=::World.Contracts.getActiveContract()!=null?"已有活动合同。请先在原合同面板完成或取消。":"附近暂无符合条件的委托或求援。\n靠近主堡、城邦或盟约王庭后可查看当地委托。";
+    if (::World.Contracts.getActiveContract()!=null) m.empty="已有活动合同。请先在原合同面板完成或取消。";
+    else F.uiBlank(m,"附近没有委托或求援","先去"+(S.isActive()?"主堡、城邦或盟约王庭":"主堡或城邦")+"。\n到了之后，当地委托会列在这里。","查看据点","sites");
     m.hint="委托占用原合同栏。达库尔追查与原合同并行，不重复发放赏金。";
 };
 F.uiExecuteDirective <- function( m,j,v,label,choice,house="" )

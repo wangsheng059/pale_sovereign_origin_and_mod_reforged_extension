@@ -3,6 +3,12 @@
     "use strict";
     var P = WorldEventScreen.prototype, T = WorldScreenTopbarOptionsModule.prototype;
     var ORDERS = ["默认顺序", "距离最近", "即将到期"];
+    // First-open tour: each step lights one column and explains it.
+    var GUIDE = [
+        { panel: ".fh-nav", title: "左边选类别", body: "谁要打过来，看「当前威胁」。<br/>想找目标，看「据点与设施」。<br/>走到附近能做什么，看「附近行动」。" },
+        { panel: ".fh-mid", title: "中间选一条", body: "<em>橙色标题</em>是急事，先看它。<br/>点过「追踪目标」的条目标着 ◆，<br/>总是排在本页最上面。" },
+        { panel: ".fh-right", title: "右边办理", body: "「地图定位」只移动镜头，不会行军。<br/>灰色按钮还缺条件，多半是离得太远。<br/>鼠标移上去，窗口底部会写明原因。" }
+    ];
     var active = null, timer = 0, options = T.createDIV, assets = T.onAssetsInformation, destroy = T.destroyDIV;
     function text(v) {
         return $("<span/>").text(v === null || typeof v === "undefined" ? "" : String(v)).html().replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -90,6 +96,7 @@
         if (this.mFHButton && d && d.current) {
             this.mFHButton.toggleClass("display-none", !d.current.FHVisible);
             this.mFHButton.toggleClass("fh-alone", !d.current.PaleMountsVisible && !d.current.PaleCampVisible);
+            this.mContainer.toggleClass("pale-slim-bar", window.innerWidth / (parseFloat($("html").css("zoom")) || 1) < 1680);
         }
     };
     T.destroyDIV = function () {
@@ -116,7 +123,7 @@
             '<div class="fh-foot"><div data-do="back" class="fh-back"></div><div class="fh-line"></div>' +
             '<div data-do="refresh" class="fh-refresh">刷新</div></div></div><div class="fh-prompt"></div></div>');
         var u = { root: root, screen: screen, token: data.token, model: null, seq: 0, busy: false,
-            history: {}, view: "", selected: null, list: [], narrow: false, detail: false, closeKey: false };
+            history: {}, view: "", selected: null, list: [], narrow: false, detail: false, closeKey: false, guide: -1 };
         $(".fh-toast,.fh-world-mode").remove();
         root.appendTo(screen.mContainer.parent());
         root.on("click", "[data-do]", function (ev) {
@@ -124,6 +131,7 @@
             ev.stopPropagation();
             if (u !== active || u.busy || !u.model) return;
             var el = $(this), key = el.attr("data-do"), param = el.attr("data-arg") || "";
+            if (key === "guide") { setGuide(u, +param); return; }
             if (u.model.ask && key !== "yes" && key !== "cancel") return;
             if (key === "menu") { openMenu(u, param); return; }
             closeMenu(u);
@@ -157,6 +165,29 @@
             status(u);
         });
         return u;
+    }
+    function setGuide(u, n) {
+        u.guide = GUIDE[n] ? n : -1;
+        u.detail = u.guide === 2;
+        resize(u);
+    }
+    // Small screens show one column at a time, so the note moves inside the lit column.
+    function drawGuide(u) {
+        var frame = u.root.find(".fh-frame"), step = GUIDE[u.guide];
+        frame.find(".fh-guide").remove();
+        if (!step) return;
+        var rem = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 10;
+        var area = frame.find(".fh-area")[0], el = frame.find(step.panel)[0], W = frame[0].clientWidth, H = frame[0].clientHeight;
+        var x = area.offsetLeft + el.offsetLeft, y = area.offsetTop + el.offsetTop, w = el.offsetWidth, h = el.offsetHeight;
+        var gap = 1.8 * rem, right = W - x - w - 2 * gap, left = x - 2 * gap, wide = 46 * rem, at, top = y + 14.6 * rem;
+        if (Math.max(left, right) < 38 * rem) { at = x + (w - wide) / 2; top = y + h - 26 * rem; }
+        else if (right >= left) { wide = Math.min(wide, right); at = x + w + gap; }
+        else { wide = Math.min(wide, left); at = x - gap - wide; }
+        function box(cls, l, t, bw, bh) { return '<div class="' + cls + '" style="left:' + l + "px;top:" + t + "px;width:" + bw + "px;height:" + bh + 'px"></div>'; }
+        frame.append('<div class="fh-guide">' + box("fh-shade", 0, 0, W, y) + box("fh-shade", 0, y + h, W, H - y - h) + box("fh-shade", 0, y, x, h) +
+            box("fh-shade", x + w, y, W - x - w, h) + box("fh-ring", x, y, w, h) + '<div class="fh-note" style="left:' + at + "px;top:" + top + "px;width:" + wide + 'px"><b>' + step.title +
+            "</b><small>" + (u.guide + 1) + " / " + GUIDE.length + "</small><p>" + step.body + '</p><div data-do="guide" data-arg="-1" class="fh-skip">跳过</div><div data-do="guide" data-arg="' +
+            (u.guide + 1) + '" class="fh-next">' + (GUIDE[u.guide + 1] ? "下一步" : "开始使用") + "</div></div></div>");
     }
     function closeMenu(u) {
         var menu = u.root.find(".fh-menu");
@@ -221,7 +252,8 @@
         ev.preventDefault();
         if (u.busy || ev.repeat || u.closeKey) return;
         u.closeKey = true;
-        if (code === 27) { if (!closeMenu(u)) goBack(u); }
+        if (GUIDE[u.guide]) setGuide(u, code === 27 ? -1 : u.guide + 1);
+        else if (code === 27) { if (!closeMenu(u)) goBack(u); }
         else if (u.model.ask) call(u, "cancel");
     }
     function keyup() { if (active) active.closeKey = false; }
@@ -235,7 +267,17 @@
         u.root.toggleClass("fh-narrow", small).toggleClass("fh-single", small && u.detail);
         u.root.find(".fh-frame").css({ transform: "translate(-50%, -50%) scale(" + scale + ")" });
         u.root.find(".fh-dialog").css({ transform: "translate(-50%, -50%) scale(" + scale + ")" });
-        u.root.find(".fh-back").text(small && u.detail || u.model.level ? "返回" : u.model.source === "book" ? "返回账簿" : "关闭");
+        u.root.find(".fh-back").text(small && u.detail || u.model.level ? "返回" : u.model.source === "book" ? "返回营地" : "关闭");
+        drawGuide(u);
+    }
+    function middle(value) {
+        return wrapLines(value, 24).map(function (r) { return '<u style="width:' + r.width.toFixed(2) + 'em">' + text(r.line) + "</u>"; }).join("");
+    }
+    function blankPage(b) {
+        var html = '<div class="fh-empty"><b>' + middle(b.title) + "</b><span>" + middle(b.note) + "</span>", i;
+        for (i = 0; i < b.steps.length; ++i) html += '<div class="fh-step' + (b.numbered ? " fh-numbered" : "") + '">' + (b.numbered ? "<i>" + (i + 1) + "</i>" : "") + paragraph(b.steps[i], 19) + "</div>";
+        return html + '<div data-do="tab" data-arg="' + text(b.page) + '" class="fh-go">' + text(b.button) + "</div>" +
+            (b.head ? '<div class="fh-more"><div class="fh-subject">' + text(b.head) + '</div><div class="fh-copy">' + paragraph(b.body, 30) + "</div></div>" : "") + "</div>";
     }
     function choose(u, n) {
         if (!u.list[n]) return;
@@ -280,6 +322,9 @@
                 buttons += '<div data-do="act" data-arg="' + i + '" data-why="' + text(b.disabled) +
                     '" class="fh-command' + (wrapLines(b.label, 8).length > 1 ? " fh-command-full" : "") + (b.disabled ? " fh-disabled" : b.ask ? " fh-asks" : "") + '">' + text(b.label) + "</div>";
             }
+        } else if (u.model.blank && u.model.blank.head) {
+            b = u.model.blank;
+            html = '<div class="fh-art"><img src="' + src(b.art) + '"/></div><div class="fh-subject">' + text(b.head) + '</div><div class="fh-copy">' + paragraph(b.body) + "</div>";
         }
         u.root.find(".fh-details").html(html).scrollTop(s.scrollText || 0);
         u.root.find(".fh-controls").html(buttons).scrollTop(s.scrollCmd || 0);
@@ -324,7 +369,7 @@
                 (r.highlight ? " fh-hot" : "") + '">' + icon(r.icon) + '<div class="fh-summary"><b>' + (r.tagged ? "◆ " : "") +
                 paragraph(r.label, r.tagged ? 17 : 19) + "</b><span>" + paragraph(r.sub, 22) + "</span></div></div>";
         }
-        u.root.find(".fh-list").html(html || '<div class="fh-blank">' + text(m.empty) + "</div>").scrollTop(s.scroll || 0);
+        u.root.find(".fh-list").html(html || (m.blank ? blankPage(m.blank) : '<div class="fh-blank">' + text(m.empty) + "</div>")).scrollTop(s.scroll || 0);
         drawDetails(u);
         resize(u);
     }
@@ -353,9 +398,10 @@
                 '">' + icon(tab[2]) + "<span>" + text(tab[1]) + "</span></div>";
         }
         u.root.find(".fh-nav").html(menu + '<div class="fh-key">' + text(m.keyHelp) + "</div>");
+        u.guide = -1;
         renderList(u);
         prompt(u);
-        resize(u);
+        if (m.guide) setGuide(u, 0); else resize(u);
         fixImages(u.root);
     }
     P.openFactionMap = function (m) {
