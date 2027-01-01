@@ -240,8 +240,10 @@
 	p.Tile = _s.getTile();
 	p.LocationTemplate = clone ::Const.Tactical.LocationTemplate;
 	p.LocationTemplate.Template = clone p.LocationTemplate.Template;
-	p.LocationTemplate.Template[0] = "tactical.human_camp";
-	p.LocationTemplate.Fortification = _s.isMilitary() || ::isKindOf(_s, "city_state") ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
+	local isSouth = ::isKindOf(_s, "city_state");
+	local isFort = _s.isMilitary() || _s.getFlags().get("FH_Kind") == "north";
+	p.LocationTemplate.Template[0] = isSouth ? "tactical.fh_desert_citadel" : (isFort ? "tactical.fh_castle_siege" : "tactical.human_camp");
+	p.LocationTemplate.Fortification = isFort || isSouth ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
 	p.LocationTemplate.CutDownTrees = true;
 	p.LocationTemplate.AdditionalRadius = 5;
 	// Как в ванильных боях с союзниками (decisive_battle): линия против линии.
@@ -249,7 +251,6 @@
 	p.PlayerDeploymentType = ::Const.Tactical.DeploymentType.Line;
 	p.EnemyDeploymentType = ::Const.Tactical.DeploymentType.Line;
 	p.IsAutoAssigningBases = false;
-	local isSouth = ::isKindOf(_s, "city_state");
 	local hasBoss = "FactionBossTracks" in ::Const.Music;
 	if ("PaleSovereign" in ::getroottable() && ::PaleSovereign.isActive() && hasBoss && "NecropolisDefense" in ::Const.Music.FactionBossTracks)
 		p.Music = ::Const.Music.FactionBossTracks.NecropolisDefense;

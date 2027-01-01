@@ -21,6 +21,9 @@ BORROW = {
     "bust_pc_exemplar_plate_dead": "01", "bust_pc_priest_vestment_dead": "05", "bust_pc_cardinal_plate_dead": "09",
     "bust_pc_cardinal_vestment_dead": "01", "bust_pc_eternal_plate_dead": "05", "bust_pc_judgement_coat_dead": "09",
     "pale_gilded_bones_dead": "01",
+    "bust_fh_scale_buried_king_dead": "01",
+    "bust_fh_scale_black_thread_dead": "05",
+    "bust_fh_scale_fallen_realm_dead": "09",
 }
 KINDS = ("arrows", "javelin")
 
@@ -83,7 +86,7 @@ def main():
     if "--preview" in sys.argv:
         view = Image.new("RGBA", (13 * 150, 3 * 160), (92, 88, 74, 255))
         for col, corpse in enumerate(BORROW):
-            for file in ("pale_crusader_gear", "pale_crusader_boss_gear", "pale_field_art"):
+            for file in ("pale_crusader_gear", "pale_crusader_boss_gear", "pale_field_art", "pale_fallen_hero_scales"):
                 brushes = read_brush((MOD / "brushes" / f"{file}.brush").read_bytes())
                 if corpse not in brushes: continue
                 body = brushes[corpse]

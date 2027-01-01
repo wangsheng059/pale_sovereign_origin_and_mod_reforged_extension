@@ -137,7 +137,7 @@ E.armorRows <- {
 };
 // Material is explicit. Weight, attachments, shields and a rider's armor never identify the mount.
 E.MetalBodies <- {};
-foreach (id in ::split("coat_of_plates coat_of_scales decayed_coat_of_plates decayed_coat_of_scales heavy_lamellar_armor lamellar_harness pillaged_heavy_lamellar_armor scale_armor ancient_breastplate ancient_plated_mail_hauberk ancient_plated_scale_hauberk ancient_plate_harness ancient_scale_harness heavy_iron_armor thick_plated_barbarian_armor orc_warlord_armor orc_warrior_heavy_armor orc_warrior_light_armor orc_warrior_medium_armor emperors_armor brown_coat_of_plates_armor golden_scale_armor green_coat_of_plates_armor named_bronze_armor named_golden_lamellar_armor named_plated_fur_armor heraldic_armor fh_marshal_mail fh_winged_plate pale_crusader_cardinal_plate pale_crusader_exemplar_plate pale_crusader_paladin_plate pale_ancient_obelisk_plate pale_crusader_eternal_plate named_pale_crusader_cardinal_plate named_pale_crusader_exemplar_plate named_pale_crusader_paladin_plate"," "))
+foreach (id in ::split("coat_of_plates coat_of_scales decayed_coat_of_plates decayed_coat_of_scales heavy_lamellar_armor lamellar_harness pillaged_heavy_lamellar_armor scale_armor ancient_breastplate ancient_plated_mail_hauberk ancient_plated_scale_hauberk ancient_plate_harness ancient_scale_harness heavy_iron_armor thick_plated_barbarian_armor orc_warlord_armor orc_warrior_heavy_armor orc_warrior_light_armor orc_warrior_medium_armor emperors_armor brown_coat_of_plates_armor golden_scale_armor green_coat_of_plates_armor named_bronze_armor named_golden_lamellar_armor named_plated_fur_armor heraldic_armor fh_marshal_mail fh_winged_plate pale_crusader_cardinal_plate pale_crusader_exemplar_plate pale_crusader_paladin_plate pale_ancient_obelisk_plate pale_crusader_eternal_plate named_pale_crusader_cardinal_plate named_pale_crusader_exemplar_plate named_pale_crusader_paladin_plate named_pale_fh_scale_buried_king named_pale_fh_scale_black_thread named_pale_fh_scale_fallen_realm"," "))
     E.MetalBodies[id] <- true;
 E.MetalSaddles <- ::split("knight_barding blessed_barding nether_iron_barding ironmane_boar_armor nether_gold_serpent_armor gryphon_plate_barding blessed_gryphon_barding nether_gryphon_barding nether_wyvern_barding mammoth_iron_spiked_barding blackstone_imperial_barding"," ");
 E.metalArmor <- function(it)
@@ -180,6 +180,11 @@ E.equipment <- function(a,s)
         if (id == "shield.flamewing_wyvern_shield") s.Immune[2] = true;
         if (id == "armor.body.emperors_armor") this.add(s,name,6,-10);
         if (id=="armor.pale_ancient_obelisk_plate") {this.add(s,name,3,25);this.add(s,name,7,25);}
+        if (id=="armor.named_pale_fh_scale_buried_king" || id=="armor.named_pale_fh_scale_black_thread" || id=="armor.named_pale_fh_scale_fallen_realm")
+        {
+            this.add(s,name,7,15);
+            this.add(s,name,3,10);
+        }
         if (S.isDesecratedItem(it)) ++cursed;
         else
         {

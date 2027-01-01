@@ -95,7 +95,7 @@ F.bindFrontier <- function(h,s)
     if ("Transient" in h) s.getSprite("body").setBrush(h.Kind=="barbarian"?"fh_exile":"fh_revival");
     if (this.isTribe(h.Kind))
     {
-        s.m.CombatLocation.Template[0] = "tactical.orc_camp";
+        s.m.CombatLocation.Template[0] = "tactical.fh_tribal_palisade";
         s.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.Palisade;
         s.m.CombatLocation.CutDownTrees = true;
         s.m.CombatLocation.AdditionalRadius = 5;
@@ -103,8 +103,8 @@ F.bindFrontier <- function(h,s)
     }
     else if (h.Kind=="barbarian")
     {
-        s.m.CombatLocation.Template[0] = "tactical.barbarian_camp";
-        s.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.None;
+        s.m.CombatLocation.Template[0] = "tactical.fh_tribal_palisade";
+        s.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.Palisade;
         s.m.CombatLocation.CutDownTrees = true;
         s.m.CombatLocation.AdditionalRadius = 5;
     }

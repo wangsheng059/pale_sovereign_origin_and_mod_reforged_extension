@@ -1,0 +1,25 @@
+{
+  "masters": {
+    "buried_king": {
+      "icon": "055168ee8679ad7bcd57be55bc330cd0cd7b4204c1cc035d112df341447827cc",
+      "bust": "9ecd8a3ea4e906df825d6c3eccf56b48f7472fc76a7f9e15c966d1f453e48f63"
+    },
+    "black_thread": {
+      "icon": "95f6c9397c5a97ff8cb1d53e7d405e85df640d45d1759d9aa6ffb091d826d983",
+      "bust": "46d332261a9da10c01acaaf311fce2d24556c87cd8a36ebd56c45b06ebe29472"
+    },
+    "fallen_realm": {
+      "icon": "b0f3ec984d79da917c5e486ef1f2229ed1c17b22f1825c62e98d9883b64dea4f",
+      "bust": "9488f1829c7c0dd5f78ab71748c551dafad0e50530d93836df20db14707a6f6a"
+    }
+  },
+  "atlas": {
+    "brush": "pale_fallen_hero_scales.brush",
+    "sheet": "gfx/pale_fallen_hero_scales.png",
+    "atlas_wh": [
+      512,
+      256
+    ],
+    "sprite_count": 9
+  }
+}

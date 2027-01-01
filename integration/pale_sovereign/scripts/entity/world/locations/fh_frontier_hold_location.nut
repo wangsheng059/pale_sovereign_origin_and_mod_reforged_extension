@@ -5,7 +5,7 @@ this.fh_frontier_hold_location <- ::inherit("scripts/entity/world/locations/fh_f
         this.fh_frontier_supply_location.create();
         this.m.TypeID = "location.fh_frontier_hold";
         this.m.Name = "部族大营";
-        this.m.CombatLocation.Template[0] = "tactical.orc_camp";
+        this.m.CombatLocation.Template[0] = "tactical.fh_tribal_palisade";
         this.m.CombatLocation.Fortification = ::Const.Tactical.FortificationType.Palisade;
         this.m.CombatLocation.CutDownTrees = true;
         this.m.CombatLocation.AdditionalRadius = 5;

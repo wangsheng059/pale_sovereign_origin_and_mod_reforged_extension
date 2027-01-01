@@ -147,8 +147,10 @@
 	p.Tile = _s.getTile();
 	p.LocationTemplate = clone ::Const.Tactical.LocationTemplate;
 	p.LocationTemplate.Template = clone p.LocationTemplate.Template;
-	p.LocationTemplate.Template[0] = "tactical.human_camp";
-	p.LocationTemplate.Fortification = _s.isMilitary() || _s.getFlags().get("FH_Kind") == "north" || ::isKindOf(_s, "city_state") ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
+	local isSouth = ::isKindOf(_s, "city_state");
+	local isFort = _s.isMilitary() || _s.getFlags().get("FH_Kind") == "north";
+	p.LocationTemplate.Template[0] = isSouth ? "tactical.fh_desert_citadel" : (isFort ? "tactical.fh_castle_siege" : "tactical.human_camp");
+	p.LocationTemplate.Fortification = isFort || isSouth ? ::Const.Tactical.FortificationType.Walls : ::Const.Tactical.FortificationType.Palisade;
 	p.LocationTemplate.CutDownTrees = true;
 	p.LocationTemplate.AdditionalRadius = 5;
 	p.PlayerDeploymentType = ::Const.Tactical.DeploymentType.Edge;
@@ -158,9 +160,8 @@
 
 	local defender = ::Conquest.getDefenderFaction(_s);
 	local hasBoss = "FactionBossTracks" in ::Const.Music;
-	local isFort = _s.isMilitary() || _s.getFlags().get("FH_Kind") == "north";
 
-	if (::isKindOf(_s, "city_state"))
+	if (isSouth)
 	{
 		p.Music = hasBoss && "SouthernCity" in ::Const.Music.FactionBossTracks ? ::Const.Music.FactionBossTracks.SouthernCity : ::Const.Music.OrientalCityStateTracks;
 	}
