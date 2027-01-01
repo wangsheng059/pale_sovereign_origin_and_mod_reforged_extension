@@ -754,7 +754,8 @@ WorldObituaryScreen.prototype.loadFromData = function (_data)
 		dialogContent.find('.hof-toolbar').remove();
 		dialogContent.find('.hof-alive-filter').remove();
 		var filterBar = CareerStats.buildFilterBar(isRu).css({
-			'position': 'absolute', 'top': '5.3rem', 'left': '3.7rem', 'z-index': '100'
+			'position': 'absolute', 'top': '8.8rem', 'left': '3.7rem', 'right': '3.7rem',
+			'justify-content': 'center', 'z-index': '100'
 		});
 		dialogContent.append(filterBar);
 		CareerStats.updateFilterCount((CareerStats.filterEntries(CareerStats._entries)).length, CareerStats._entries.length);
