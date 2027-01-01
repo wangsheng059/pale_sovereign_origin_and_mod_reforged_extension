@@ -8,8 +8,8 @@ import json
 from pathlib import Path
 import sys
 import tempfile
-from audit import ROOT, installed
-from backend import server, request
+from audit import ROOT, installed, digest
+from backend import server, request, PORT, CANDIDATE_PORT
 from mirror import refresh
 sys.path.insert(0, str(ROOT / "tools/cavalry_tests"))
 import run_suite as suite
@@ -112,15 +112,15 @@ def generate(modes, rounds, offline, drop=False, party="mixed"):
     return src.replace("six real rounds", "controlled rounds")
 
 
-def stop_during_battle(status, stopped, done):
+def stop_during_battle(status, stopped, done, port):
     while not done.wait(.25):
         try:
-            health = request("/health")
+            health = request("/health", port=port)
             if health["pid"] != status["pid"]:
                 return
             if health["requests_served"] >= 4:
                 stopped.append(health)
-                request("/shutdown", "POST")
+                request("/shutdown", "POST", port=port)
                 return
         except (OSError, ValueError):
             return
@@ -128,7 +128,9 @@ def stop_during_battle(status, stopped, done):
 
 def run(args):
     OUT.mkdir(exist_ok=True)
-    game = refresh(test=True)
+    port = CANDIDATE_PORT if args.candidate else PORT
+    fingerprint = digest(args.candidate) if args.candidate else None
+    game = refresh(test=True, candidate=args.candidate is not None)
     suite.use_game(game, ROOT / "tools/cavalry_tests")
     fast_ui = suite.build_fast_ui_js
     suite.build_fast_ui_js = lambda: fast_ui() + HUD_CHECK
@@ -137,12 +139,12 @@ def run(args):
         path = Path(tmp) / "gprivatepb.nut"
         path.write_text(generate(args.modes, args.rounds, args.offline, args.drop, args.party), encoding="utf8")
         suite.GROUPS["gprivatepb"] = {"file": str(path), "title": "Private AI"}
-        with contextlib.nullcontext() if args.offline else server(require_new=True) as status:
+        with contextlib.nullcontext() if args.offline else server(require_new=True, candidate=args.candidate) as status:
             if status:
                 print("Provider",status["ep"], flush=True)
             stopped, done = [], threading.Event()
             if args.drop:
-                worker = threading.Thread(target=stop_during_battle, args=(status, stopped, done))
+                worker = threading.Thread(target=stop_during_battle, args=(status, stopped, done, port))
                 worker.start()
             finish = suite.finish_game
             def collect(*a, **kw):
@@ -163,7 +165,13 @@ def run(args):
                     raise RuntimeError("Server never reached the shutdown threshold")
                 result["shutdown"] = stopped[0]
             elif status:
-                result["backend"] = request("/health")
+                result["backend"] = request("/health", port=port)
+                if result["backend"]["pid"] != status["pid"]:
+                    raise RuntimeError("Server changed during verification")
+            if args.candidate:
+                if digest(args.candidate) != fingerprint:
+                    raise RuntimeError("Candidate binary changed during verification")
+                result["candidate"] = {"sha256": fingerprint, "port": port, "pid": status["pid"]}
             (OUT / (args.name+".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
             sys.exit(result["rc"])
 
@@ -174,9 +182,12 @@ if __name__ == "__main__":
     parser.add_argument("--modes", nargs="+", type=int, default=[0,1,2,3], choices=range(4))
     parser.add_argument("--rounds", type=int, default=3, choices=range(2,7))
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--candidate", type=Path, help="Test a release executable on a separate loopback port")
     parser.add_argument("--drop", action="store_true")
     parser.add_argument("--party", choices=("mixed","guardian","infantry"), default="mixed")
     args = parser.parse_args()
+    if args.candidate and (args.offline or not args.candidate.is_file()):
+        parser.error("--candidate requires an existing binary and an online test")
     if args.drop and (args.offline or args.modes != [2]):
         parser.error("--drop requires --modes 2 and a dedicated server")
     if not re.fullmatch("[a-zA-Z0-9_-]+", args.name):

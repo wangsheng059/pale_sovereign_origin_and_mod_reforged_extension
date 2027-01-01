@@ -9,11 +9,12 @@ from pathlib import Path
 from audit import AI
 
 PORT = 18765
+CANDIDATE_PORT = 18766
 PROTOCOL = "gen88.round6.v1"
 
 
-def request(path, method="GET"):
-    conn = http.client.HTTPConnection("127.0.0.1", PORT, timeout=3.5)
+def request(path, method="GET", *, port=PORT):
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=3.5)
     try:
         conn.request(method, path)
         reply = conn.getresponse()
@@ -35,9 +36,13 @@ def valid(info):
 
 
 @contextlib.contextmanager
-def server(require_new=False):
+def server(require_new=False, *, candidate=None):
+    if candidate is not None and not require_new:
+        raise ValueError("A candidate must own a fresh test server")
+    port = CANDIDATE_PORT if candidate is not None else PORT
+    executable = Path(candidate).resolve(strict=True) if candidate is not None else AI / "plan_b_server.exe"
     try:
-        info = request("/health")
+        info = request("/health", port=port)
     except ConnectionRefusedError:
         info = None
     if info is not None:
@@ -54,10 +59,14 @@ def server(require_new=False):
         env["ORT_DYLIB_PATH"] = str(runtime)
     else:
         env.pop("ORT_DYLIB_PATH", None)
-    args = [AI / "plan_b_server.exe", "--host", "127.0.0.1", "--port", str(PORT), "--standard-budget"]
+    args = [executable, "--host", "127.0.0.1", "--port", str(port), "--standard-budget"]
+    if candidate is not None:
+        args.extend(["--model", AI / "gen88_afterstate.onnx", "--head", AI / "gen88_afterstate_head.bin",
+                     "--enemy-bc", AI / "enemy_bc_v6.1.bin"])
     logs = AI / "private_logs"
     logs.mkdir(exist_ok=True)
-    with (logs / "server.log").open("ab") as log:
+    log_name = "candidate.log" if candidate is not None else "server.log"
+    with (logs / log_name).open("ab") as log:
         proc = subprocess.Popen(args, cwd=AI, stdin=subprocess.DEVNULL, stdout=log,
                                 stderr=log, env=env, creationflags=subprocess.CREATE_NO_WINDOW)
         try:
@@ -65,7 +74,7 @@ def server(require_new=False):
                 if proc.poll() is not None:
                     raise RuntimeError(f"Server exited: {proc.returncode}. See {log.name}")
                 try:
-                    info = request("/health")
+                    info = request("/health", port=port)
                 except OSError:
                     time.sleep(.25)
                     continue
@@ -77,8 +86,8 @@ def server(require_new=False):
         finally:
             if proc.poll() is None:
                 try:
-                    if request("/health").get("pid") == proc.pid:
-                        request("/shutdown", "POST")
+                    if request("/health", port=port).get("pid") == proc.pid:
+                        request("/shutdown", "POST", port=port)
                 except (OSError, ValueError, http.client.HTTPException):
                     pass
                 try:

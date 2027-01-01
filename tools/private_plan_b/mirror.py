@@ -34,8 +34,11 @@ def package(src, temp, changes, extra):
                 raise ValueError(f"Bad private ZIP: {f}")
 
 
-def refresh(test=False):
-    from client import assemble
+def refresh(test=False, *, candidate=False):
+    from client import assemble, BRIDGE, once
+    from backend import PORT, CANDIDATE_PORT
+    if candidate and not test:
+        raise ValueError("Candidate bridge is restricted to the test mirror")
     paths, source = installed()
     target = TEST if test else LIVE
     if target.resolve() != target or (target / "data").resolve() != target / "data":
@@ -43,6 +46,8 @@ def refresh(test=False):
     data = target / "data"
     data.mkdir(parents=True, exist_ok=True)
     changes, extra = assemble(paths[RULES])
+    if candidate:
+        extra[BRIDGE] = once(extra[BRIDGE], f"http://127.0.0.1:{PORT}", f"http://127.0.0.1:{CANDIDATE_PORT}")
     with tempfile.TemporaryDirectory(dir=target) as scratch:
         stage = type(target)(scratch)
         package(paths[RULES], stage, changes, extra)
