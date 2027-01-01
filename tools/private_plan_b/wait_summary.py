@@ -15,7 +15,7 @@ def summarize(log):
         identified = set()
         after_wait = set()
         paid, hits = set(), set()
-        zero_hp, opening_ap = {True:set(),False:set()}, {}
+        zero_hp, opening_ap, before_wait = {True:set(),False:set()}, {}, {}
         def drop(key, reason):
             if key in suggestions:
                 counts[suggestions.pop(key)+reason] += 1
@@ -65,10 +65,12 @@ def summarize(log):
                         hits.add((rnd,actor,detail))
                 if event == "paid":
                     paid.add((rnd,actor,detail))
+                if event == "request":
+                    before_wait[key] = int(ap)
                 if event == "wait" and spent == detail == "true":
                     counts["accepted"] += 1
-                    counts["lowAP"] += int(ap) < 4
-                    counts["partialAP"] += key in opening_ap and int(ap) < opening_ap[key]
+                    counts["lowAP"] += before_wait[key] < 4
+                    counts["partialAP"] += key in opening_ap and before_wait[key] < opening_ap[key]
                     if key in suggestions:
                         counts[suggestions.pop(key)+"Observed"] += 1
                     pending[key] = int(ap), int(fat)

@@ -21,6 +21,10 @@
         ::logInfo("[PrivatePB] wt " + ::Time.getRound() + " " + u.getID() + " " + bench.Units[u.getID()]
             + " " + event + " " + u.getActionPoints() + " " + u.getFatigue() + " " + u.getInitiative()
             + " " + u.getHitpoints() + " " + u.isWaitActionSpent() + " " + detail);
+        if (bench.Units[u.getID()] && (event == "request" || event == "resume" || event == "end")
+            && u.isAlive() && !u.isDying() && u.isPlacedOnMap())
+            ::logInfo("[PrivatePB] waitTile " + ::Time.getRound() + " " + u.getID()
+                + " " + event + " " + u.getTile().ID);
     }
     mod.hook("scripts/skills/effects/bgp_command_link_effect",function(q) {
         q.onAnySkillUsed = @(__original) function(skill, target, properties) {

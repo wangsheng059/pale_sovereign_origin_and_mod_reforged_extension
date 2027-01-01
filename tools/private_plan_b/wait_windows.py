@@ -14,6 +14,11 @@ def phases(trial):
         if row[:1] == ["localWait"]:
             _, rnd, actor, ap, reason = row
             reasons[int(rnd),int(actor),int(ap)].append(reason)
+        if row[:1] == ["waitTile"]:
+            _, rnd, actor, event, tile = row
+            prev = events[-1]
+            assert (prev["round"], prev["actor"], prev["event"]) == (int(rnd), int(actor), event)
+            prev["tile"] = int(tile)
         if row[:1] != ["wt"]:
             continue
         _, rnd, who, own, what, ap, fat, ini, hp, spent, detail = row
@@ -55,6 +60,11 @@ def windows(trial):
         rnd, who = e["round"], e["actor"]
         assert (rnd,who) not in keys, ("Repeated wait",rnd,who)
         keys.add((rnd,who))
+        request = next(a for a in reversed(events[:i]) if a["actor"] == who and a["round"] == rnd
+                       and a["event"] == "request")
+        args = request["detail"].split("/")
+        queue = [int(u) for u in args[1].split(",") if u]
+        assert args[0] == "true" and not request["spent"]
         resume = starts.get((rnd,who,"resume"))
         nxt = starts.get((rnd+1,who,"start"))
         end = resume if resume is not None else next(
@@ -68,12 +78,21 @@ def windows(trial):
             assert resume<nxt
             between = [events[j] for j in slots if resume<j<nxt]
         after, first = skills(events[resume+1:],who) if resume is not None else ([],[])
+        finish = None
+        if resume is not None:
+            for event in events[resume+1:]:
+                if event["round"] != rnd or event["event"] in ("start","resume"):
+                    break
+                if event["actor"] == who and event["event"] == "end":
+                    finish = event
+                    break
         following, second = skills(events[nxt+1:],who) if nxt is not None else ([],[])
         duration = [a for a in events[i+1:] if a["actor"]==who and a["round"]==rnd]
         bonuses = [a["detail"] for a in duration if a["event"]=="fangs"]
         used = [a["detail"] for a in duration if a["event"]=="fangsUsed"]
         assert len(used) <= 1 and all(b=="15/15/15" for b in bonuses)
-        yield dict(wait=e,order=order,source=sources.get((rnd,who)),localConsidered=reasons[rnd,who,e["ap"]],
+        yield dict(wait=e,request=request,queue=queue,order=order,source=sources.get((rnd,who)),
+                   localConsidered=reasons[rnd,who,request["ap"]],resumeEnd=finish,
                    interveningTurns=sum(i<j<end for j in slots),
                    loss=sum(int(a["detail"]) for a in harm),
                    killed=any(a["hp"]<=0 for a in harm),
@@ -92,6 +111,18 @@ def count(items):
         c["exposedLoss"] += row["loss"]
         c["deadWaiting"] += row["killed"]
         c["resumed"] += row["resumed"] is not None
+        c["last"] += not any(t != row["wait"]["actor"] for t in row["queue"])
+        c["restoredByWait"] += row["wait"]["ap"] > row["request"]["ap"]
+        start, finish = row["resumed"], row["resumeEnd"]
+        if start and finish:
+            c["resumeEndMeasured"] += 1
+            c["resumeSpent"] += finish["ap"] < start["ap"]
+            c["spentWithoutSkill"] += finish["ap"] < start["ap"] and not row["skills"]
+            if "tile" in start and "tile" in finish:
+                c["resumePositions"] += 1
+                c["changedTile"] += start["tile"] != finish["tile"]
+                c["changedWithoutSkill"] += start["tile"] != finish["tile"] and not row["skills"]
+                c["idleResume"] += start["tile"] == finish["tile"] and not row["skills"] and finish["ap"] == start["ap"]
         c["skillResumes"] += bool(row["skills"])
         c["attackResumes"] += bool(row["attacks"])
         c["reachedBoth"] += row["gap"] is not None

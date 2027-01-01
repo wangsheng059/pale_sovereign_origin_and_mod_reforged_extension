@@ -126,7 +126,7 @@ def audit(folder, table, selected):
                 c["observedWithoutExecution"] += not item["executed"]
                 if item["executed"] and item["type"] != "follow":
                     c["executedAfterOtherSkill"] += item["observed"] == "OtherSkill"
-                    c["executedWithDifferentAP"] += item["rootAP"] != w["wait"]["ap"]
+                    c["executedWithDifferentAP"] += item["rootAP"] != w["request"]["ap"]
             elif item["executed"]:
                 c["executionWithoutObservation"] += 1
                 c["unregisteredExecution"] += not item["registered"]
