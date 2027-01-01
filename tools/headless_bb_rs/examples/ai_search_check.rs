@@ -156,6 +156,56 @@ fn follow_up(
     }
 }
 
+// A step can succeed while a reaction cancels the attack. Replay each substep
+// with the original skill, target and seed and compare the full successor.
+fn verify_step_attack(
+    b: &FlatBattleState,
+    uid: usize,
+    c: &CandidateAction,
+    seed: u64,
+    post: &FlatBattleState,
+) -> Value {
+    use headless_bb_rs::combat::{execute_attack, move_actor, AttackProfile};
+    let mut split = b.fast_clone(seed);
+    let a = &b.actors[uid];
+    let dest = c.dest_tile;
+    let target = c.target_uid as usize;
+    if dest < 0 || dest as usize >= b.map.n_tiles || target >= b.n_actors {
+        return json!({"status":"bad_reference"});
+    }
+    if dest != a.tile {
+        let grid = headless_bb_rs::hex::compute_reachable(b, uid, a.ap);
+        let i = dest as usize;
+        if grid.best_ap[i] >= 99
+            || !move_actor(
+                &mut split,
+                uid,
+                dest,
+                grid.best_ap[i],
+                grid.best_fat[i],
+                grid.best_steps[i],
+            )
+        {
+            return json!({"status":"unreachable"});
+        }
+    }
+    let moved = &split.actors[uid];
+    let at = moved.tile;
+    let remaining = moved.ap;
+    let ready = at == dest && moved.alive_on_map() && split.actors[target].alive_on_map();
+    let p = AttackProfile::primary_slot_of(moved, c.slot_idx);
+    let attacked = ready && execute_attack(&mut split, uid, target, &p);
+    let status = if !attacked {
+        "interrupted"
+    } else if &split != post {
+        "different_successor"
+    } else {
+        "ok"
+    };
+    json!({"status":status,"start":a.tile,"arrived":at,"namedSlot":c.slot_idx,
+        "moveAP":a.ap-remaining,"attackAP":remaining-split.actors[uid].ap})
+}
+
 fn check(i: usize, frame: &Value, report: &Value) -> Value {
     let observed = &frame["observed"];
     let board = &frame["state"];
@@ -233,6 +283,9 @@ fn check(i: usize, frame: &Value, report: &Value) -> Value {
     let post = &end.actors[uid];
     let status = outcome(&b, &end, uid, k, ret);
     result["status"] = json!(status);
+    if k == STEP_AND_ATTACK_KIND {
+        result["stepAttack"] = verify_step_attack(&b, uid, &c, seed, &end);
+    }
     if !draw["follow_up"].is_null() && status == "ok" {
         result["follow"] = json!(follow_up(&end, uid, &maps[uid], board, &draw["follow_up"]));
     }
