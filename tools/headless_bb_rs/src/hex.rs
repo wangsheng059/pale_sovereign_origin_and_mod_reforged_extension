@@ -408,6 +408,25 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
     let mut pass_ally_tiles = [0u16; 128];
     let mut n_pass_ally = 0usize;
 
+    // Air routes touch many destinations, all on the same layer, and
+    // ignore level differences for control. Build the immutable threat
+    // mask once, preserving the directed neighbor test on irregular maps.
+    let mut sky = [0u64; MAX_TILES.div_ceil(64)];
+    let use_mask = a_air && b.map.regular_hex_grid && max_ap >= 4;
+    if use_mask {
+        for (i,e) in b.actors[..b.n_actors].iter().enumerate() {
+            if e.side == a.side || e.tile < 0 || !e.has_zoc_on_layer(true)
+                || b.occ_actor[e.tile as usize] != i as i16 { continue; }
+            for &t in &b.map.neighbors[e.tile as usize] {
+                if t >= 0 { sky[t as usize / 64] |= 1u64 << (t % 64); }
+            }
+        }
+    }
+    let controlled = |u: usize| if use_mask {
+        sky[u / 64] & (1u64 << (u % 64)) != 0
+    } else {
+        zoc_count_at_layer(b, u as i16, a.side, a_air) > 0
+    };
     // Small queue (512 entries accommodates re-relaxations through allied pass-through tiles).
     const { assert!(MAX_TILES <= u16::MAX as usize) };
     let mut qh = 0usize;
@@ -424,12 +443,13 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
         let u_fat = out.best_fat[u];
         let u_st = out.best_steps[u];
         // Light flyers pay the reduced price up front, including on their last AP.
-        if a_air && (a.fly_cost(u_st + 1).0 > max_ap || u_fat + 3 > avail_fat) {
+        let air_ap = if a_air { a.fly_cost(u_st + 1).0 } else { 0 };
+        if a_air && (air_ap > max_ap || u_fat + 3 > avail_fat) {
             continue;
         }
         // A pinned ally is transit only. The native navigator checks ZoC when we actually stop on a tile.
         if u != start && (a_air || b.occ_actor[u] < 0)
-            && zoc_count_at_layer(b, u as i16, a.side, a_air) > 0 && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
+            && controlled(u) && !slips_from(b, uid, u, |t| b.occ_actor[t]) {
             continue;
         }
         let u_lvl = b.map.levels[u];
@@ -465,7 +485,7 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
                 continue;
             }
             let (step_ap, step_fat) = if a_air {
-                (a.fly_cost(u_st + 1).0 - u_ap, 3)
+                (air_ap - u_ap, 3)
             } else {
                 let terrain = b.map.movement_key(nu);
                 let key = (u16::from(terrain) << 1) | u16::from(dl != 0);
@@ -492,7 +512,7 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
                 if is_pass_only && u != start && b.occ_actor[u] >= 0 {
                     continue;
                 }
-            } else if is_pass_only && zoc_count_at_layer(b, nu as i16, a.side, true) > 0 {
+            } else if is_pass_only && controlled(nu) {
                 continue;
             }
             if prefer_route(weighted, nap, nfat, out.best_ap[nu], out.best_fat[nu]) {

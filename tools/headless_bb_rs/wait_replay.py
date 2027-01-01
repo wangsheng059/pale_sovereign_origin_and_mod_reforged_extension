@@ -30,6 +30,10 @@ def run(args):
                       for r in [rows[i] for i in first] + rows*args.repeat)+"\n").encode()
     binary = digest(args.exe)
     env = dict(os.environ, RAYON_NUM_THREADS="32", ORT_TRT_CACHE_DIR=str(Path("target/.trt_cache").resolve()))
+    if args.profile:
+        env["PLANB_PROFILE"] = "1"
+    else:
+        env.pop("PLANB_PROFILE", None)
     command = [args.exe.resolve(), "--standard-budget", "--replay-stdin", str(args.cap),
                "--model", models[0], "--head", models[1], "--enemy-bc", models[2]]
     proc = subprocess.run(command, input=data, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -55,6 +59,8 @@ def run(args):
     report = dict(binary=binary, identity=dict(inputs=hashlib.sha256(data).hexdigest(), cap=args.cap,
                   standard=True, models={p.name:digest(p) for p in models}, warmup=first, repeat=args.repeat),
                   summary=summary, cases=cases)
+    if args.profile:
+        report["profile_with_warmup"] = next(json.loads(l[8:]) for l in lines if l.startswith("PROFILE "))
     args.output.write_text(json.dumps(report, separators=(",", ":")), "utf8")
     print(args.output, summary, flush=True)
 
@@ -114,6 +120,7 @@ if __name__ == "__main__":
     p.add_argument("files", type=Path, nargs="+")
     p.add_argument("--cap", type=int, choices=(0,448,1536), default=448)
     p.add_argument("--trace", action="store_true", help="Use a decision-trace build")
+    p.add_argument("--profile", action="store_true", help="Collect stage counters separately from acceptance timing")
     p.add_argument("--repeat", type=int, default=1)
     p.add_argument("--limit", type=int)
     run(p.parse_args())

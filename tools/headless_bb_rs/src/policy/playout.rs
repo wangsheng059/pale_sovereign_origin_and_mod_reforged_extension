@@ -30,6 +30,21 @@ pub fn playout_battle_with_deadline(
         None
     };
     let ebc_ref = ebc_snap.as_ref().map(|(m, t, p)| (m.as_ref(), *t, *p));
+    playout_with_model(b, p_regime, e_regime, max_rounds, sync_seed, t0_opt, max_wall_ms, ebc_ref)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn playout_with_model(
+    b: &mut FlatBattleState,
+    p_regime: u8,
+    e_regime: u8,
+    max_rounds: u16,
+    sync_seed: u64,
+    t0_opt: Option<std::time::Instant>,
+    max_wall_ms: u64,
+    model: Option<(&crate::enemy_bc::EnemyBcModel, f32, f32)>,
+) -> (i8, f32, u16) {
+    let ebc_ref = model.filter(|(m,_,_)| e_regime == REGIME_ENEMY_BC && (!b.is_mirror || m.is_v6_moe));
     let eff_e_rg = if e_regime == REGIME_ENEMY_AGGRO_PURE || e_regime == REGIME_ENEMY_BC { REGIME_ENEMY_AGGRO } else { e_regime };
     while b.round < max_rounds {
         if let Some(t0) = t0_opt {

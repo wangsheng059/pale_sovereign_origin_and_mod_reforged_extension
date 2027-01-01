@@ -1360,6 +1360,9 @@ fn run_wave_batched_puct_gen79(
 
     let overlap_hybrid = eff_leaf_mode == 4 && w_blend > 0.0
         && rayon::current_num_threads() > 1 && ort_eval::can_overlap_leaf_inference();
+    // All workers in a decision share the same read-only enemy weights.
+    let enemy_snapshot = crate::enemy_bc::get_enemy_bc_snapshot();
+    let model = enemy_snapshot.as_ref().map(|(m,t,p)| (m.as_ref(),*t,*p));
     let eval_leaf_jobs = |jobs: &mut Vec<LeafJob>, is_stage2: bool, cur_wall_cap: u64| -> bool {
         let trunc_mode = eff_leaf_mode == 3
             || eff_leaf_mode == 5
@@ -1389,14 +1392,14 @@ fn run_wave_batched_puct_gen79(
             }
             if eff_leaf_mode == 1 && leaf_horizon > 0 {
                 let target_r = (jb.state.round + leaf_horizon).min(playout_max_rounds);
-                let (_, sc_h, _) = playout_battle_with_deadline(
+                let (_, sc_h, _) = playout_with_model(
                     jb.state,
                     fallback_regime,
                     jb.enemy_regime,
                     target_r,
                     jb.sync_seed,
                     Some(t0),
-                    cur_wall_cap,
+                    cur_wall_cap, model,
                 );
                 let (e2, _) = is_battle_over(jb.state);
                 if e2 {
@@ -1407,14 +1410,14 @@ fn run_wave_batched_puct_gen79(
                     jb.truncated = true;
                 }
             } else if trunc_mode && target_r_cut > jb.state.round {
-                let (_, sc_h, _) = playout_battle_with_deadline(
+                let (_, sc_h, _) = playout_with_model(
                     jb.state,
                     fallback_regime,
                     jb.enemy_regime,
                     target_r_cut,
                     jb.sync_seed,
                     Some(t0),
-                    cur_wall_cap,
+                    cur_wall_cap, model,
                 );
                 let (e2, _) = is_battle_over(jb.state);
                 if e2 || jb.state.round >= playout_max_rounds {
@@ -1496,14 +1499,14 @@ fn run_wave_batched_puct_gen79(
                 }
                 return;
             }
-            let (_, sc_full, _) = playout_battle_with_deadline(
+            let (_, sc_full, _) = playout_with_model(
                 jb.state,
                 fallback_regime,
                 jb.enemy_regime,
                 playout_max_rounds,
                 jb.sync_seed,
                 Some(t0),
-                cur_wall_cap,
+                cur_wall_cap, model,
             );
             let (ended_f, _) = is_battle_over(jb.state);
             if !ended_f && jb.state.round < playout_max_rounds && (t0.elapsed().as_millis() as u64) >= cur_wall_cap {
@@ -1576,8 +1579,7 @@ fn run_wave_batched_puct_gen79(
     } else {
         10
     };
-    // Rank root arms by `(arm == 0, prior)` so Stage-1 warm-up prioritizes `arm 0` + top prior contenders
-    // without burning 2 full waves on low-prior tail arms (#13..#24) under tight 100ms budgets!
+    // Visit every arm. Any remaining warm slots start again at the baseline.
     let mut prior_order: Vec<usize> = (0..k).collect();
     prior_order.sort_by(|&a, &b_i| {
         if a == 0 {
@@ -2585,15 +2587,38 @@ pub fn ismcts_search(
     let mut computed_root_priors: Option<Vec<f32>> = cand_priors.map(|p| p.to_vec());
     let mut computed_root_v: f32 = 0.0;
     let mut computed_nn_ms: f64 = 0.0;
-    if cand_priors.is_none() && use_internal_nn_priors && has_afterstate_scorer() && ort_eval::has_afterstate_model() {
-        let t_nn = Instant::now();
-        if let Ok((_logits, probs, v_pre, _vp, _ap, _c, _nent)) =
-            eval_afterstate_single_node_with_view(&root_view, root_uid, Some(&cands), fallback_regime, mode_macro, 1.15)
-        {
-            computed_nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
-            computed_root_v = v_pre;
-            computed_root_priors = Some(probs);
+    let compare_timing = !mode_macro && !state.is_mirror && cands.iter().any(|c| c.kind == 1);
+    let alias_idx = if !mode_macro && beliefs.len() == 1 {
+        root_alias(&beliefs[0], root_uid, fallback_regime, &cands)
+    } else { None };
+    let need_nn = cand_priors.is_none() && use_internal_nn_priors
+        && has_afterstate_scorer() && ort_eval::has_afterstate_model();
+    let mut timing = Vec::new();
+    let mut evaluate = || {
+        if need_nn {
+            let t_nn = Instant::now();
+            if let Ok((_, probs, v_pre, _, _, _, _)) =
+                eval_afterstate_single_node_with_view(&root_view, root_uid, Some(&cands), fallback_regime, mode_macro, 1.15)
+            {
+                computed_nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
+                computed_root_v = v_pre;
+                computed_root_priors = Some(probs);
+            }
         }
+    };
+    if compare_timing && (need_nn || cand_priors.is_some()) {
+        let mut unique = cands.clone();
+        if let Some(i) = alias_idx { unique.remove(i); }
+        // Keep the model call on the configured caller thread. Only the
+        // independent CPU rollouts are moved onto the worker pool.
+        rayon::in_place_scope(|scope| {
+            scope.spawn(|_| {
+                timing = super::timing::measure(&beliefs, nb, root_uid, &unique, fallback_regime, enemy_aggro_mode, rng_seed);
+            });
+            evaluate();
+        });
+    } else {
+        evaluate();
     }
 
     if let Some(p) = computed_root_priors.as_mut() {
@@ -2605,11 +2630,9 @@ pub fn ismcts_search(
             for prob in p { *prob /= sum; }
         }
     }
-    let compare_timing = cands.iter().any(|c| c.kind == 1);
     // A sampled hidden formation can change the default strategy. Share
     // only on a single public position and keep slot zero as the baseline.
-    if !mode_macro && beliefs.len() == 1 {
-        if let Some(i) = root_alias(&beliefs[0], root_uid, fallback_regime, &cands) {
+    if let Some(i) = alias_idx {
             if let Some(p) = computed_root_priors.as_mut() {
                 if i < p.len() {
                     let alias = p.remove(i);
@@ -2621,7 +2644,6 @@ pub fn ismcts_search(
             #[cfg(feature = "decision-trace")]
             super::wait_trace::bind_base(cands[i]);
             cands.remove(i);
-        }
     }
     let k = cands.len();
     let mut priors: Vec<f32> = match computed_root_priors.as_deref() {
@@ -2655,9 +2677,10 @@ pub fn ismcts_search(
 
     // === ATOMIC MODE: Gen 79/80 Wave-Batched Multi-Unit 4090-Prior Adversarial PUCT ===
     if !mode_macro {
-        if compare_timing && computed_root_priors.is_some() && !state.is_mirror {
-            super::timing::calibrate(&beliefs, nb, root_uid, &cands, &mut priors,
-                fallback_regime, enemy_aggro_mode, rng_seed);
+        if !timing.is_empty() && computed_root_priors.is_some() {
+            super::timing::reweight(&mut priors, &timing);
+            #[cfg(feature = "decision-trace")]
+            super::wait_trace::calibrated(&priors);
         }
         let mut out_res = run_wave_batched_puct_gen79(
             needs_contact_coverage_view(&root_view),

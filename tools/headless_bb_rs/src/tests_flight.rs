@@ -503,10 +503,18 @@ fn flight_reachability_matches_public_search_when_all_units_are_visible() {
         ], vec![json!([6, 6, 2, 0, 0, 0, 0])]);
         assert_eq!(b.actors[1].is_airborne(), airborne);
         let view = PublicBoardView::from_state(&b);
+        let mut scalar = b.clone();
+        std::sync::Arc::make_mut(&mut scalar.map).regular_hex_grid = false;
         for uid in 0..3 {
             for ap in [9, 1, 6, 2, 9] {
                 let fast = crate::hex::compute_reachable(&b, uid, ap);
                 let reference = crate::hex::compute_reachable_view(&view, uid, ap);
+                let by_neighbor = crate::hex::compute_reachable(&scalar, uid, ap);
+                assert_eq!(fast.n_reach, by_neighbor.n_reach);
+                assert_eq!(fast.reachable, by_neighbor.reachable);
+                assert_eq!(fast.best_ap, by_neighbor.best_ap);
+                assert_eq!(fast.best_fat, by_neighbor.best_fat);
+                assert_eq!(fast.best_steps, by_neighbor.best_steps);
                 assert_eq!(fast.n_reach, reference.n_reach);
                 assert_eq!(fast.reachable, reference.reachable);
                 assert_eq!(fast.best_ap, reference.best_ap);

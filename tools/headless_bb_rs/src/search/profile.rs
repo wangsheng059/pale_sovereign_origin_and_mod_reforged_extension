@@ -8,6 +8,7 @@ pub(super) enum Phase {
     RootCandidates,
     RootInputs,
     InternalInputs,
+    Window,
 }
 
 pub(super) enum Stop {
@@ -19,8 +20,8 @@ pub(super) enum Stop {
     ActorLimit,
 }
 
-static WALL: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
-static ITEMS: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
+static WALL: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+static ITEMS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
 static EVENTS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
 static ACTORS: AtomicU64 = AtomicU64::new(0);
 
@@ -59,6 +60,7 @@ pub(super) fn summary() -> serde_json::Value {
     };
     serde_json::json!({
         "root_candidates": row(Phase::RootCandidates),
+        "window": row(Phase::Window),
         "root_prior_inputs": row(Phase::RootInputs),
         "tree_prior_inputs": row(Phase::InternalInputs),
         "next": {

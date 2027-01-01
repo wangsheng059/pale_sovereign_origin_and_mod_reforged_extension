@@ -1,15 +1,18 @@
 //! Compare all arms at the same round boundary before allocating search.
 //! Horizons and noise estimates do not depend on which arm defers its turn.
 use super::tree::{complete_root, resolve_enemy_regime};
-use crate::policy::{playout_battle, CandidateAction};
+use crate::policy::{playout_with_model, CandidateAction};
 use crate::state::FlatBattleState;
 use rayon::prelude::*;
 
 #[allow(clippy::too_many_arguments)]
-pub(super) fn calibrate(
+pub(super) fn measure(
     beliefs: &[FlatBattleState], samples: usize, uid: usize, cands: &[CandidateAction],
-    priors: &mut [f32], regime: u8, enemy_mode: u8, seed: u64,
-) {
+    regime: u8, enemy_mode: u8, seed: u64,
+) -> Vec<f32> {
+    let clock = super::profile::start();
+    let snapshot = crate::enemy_bc::get_enemy_bc_snapshot();
+    let model = snapshot.as_ref().map(|(m,t,p)| (m.as_ref(),*t,*p));
     let k = cands.len();
     let end = beliefs[0].round.saturating_add(2);
     let scores: Vec<f32> = (0..samples*k).into_par_iter().map_init(
@@ -25,15 +28,14 @@ pub(super) fn calibrate(
             if b.tq_head < b.tq_tail && b.turn_queue[b.tq_head] as usize == uid { b.tq_head += 1; }
             complete_root(b, uid, &cands[index % k], regime, s);
             let enemy = resolve_enemy_regime(enemy_mode, row);
-            playout_battle(b, regime, enemy, end, s).1
+            playout_with_model(b, regime, enemy, end, s, None, 0, model).1
         },
     ).collect();
-    reweight(priors, &scores);
-    #[cfg(feature = "decision-trace")]
-    super::wait_trace::calibrated(priors);
+    super::profile::record(super::profile::Phase::Window, clock, scores.len());
+    scores
 }
 
-fn reweight(priors: &mut [f32], scores: &[f32]) {
+pub(super) fn reweight(priors: &mut [f32], scores: &[f32]) {
     let k = priors.len();
     let n = scores.len() / k;
     if n < 2 || !scores.iter().all(|s| s.is_finite()) { return; }

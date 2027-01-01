@@ -454,9 +454,7 @@ fn spearwalls_around(b: &FlatBattleState, side: u8, tile: i16) -> i32 {
 
 /// Rider initiative once the charge's own fatigue is paid.
 fn charge_initiative(a: &FlatActor, fatigue: i16) -> i32 {
-    let mut paid = *a;
-    paid.fat += fatigue;
-    paid.stat_initiative() as i32
+    a.initiative_at_fatigue(a.fat + fatigue) as i32
 }
 
 /// Every legal line to one target, best first as `M.planCharge` ranks them; only the best is returned.

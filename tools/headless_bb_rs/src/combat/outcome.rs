@@ -11,53 +11,21 @@ fn is_uncounted(a: &FlatActor) -> bool {
 /// Strictly perspective-symmetric: flipping all actors' `side` swaps `winner == 0` <-> `winner == 1` bit-identically.
 #[inline]
 pub fn is_battle_over(b: &FlatBattleState) -> (bool, i8) {
-    let mut p_active = 0;
-    let mut p_bros = 0;
-    let mut p_alive = 0;
-    let mut p_has_chief = false;
-    let mut e_active = 0;
-    let mut e_bros = 0;
-    let mut e_alive = 0;
-    let mut e_has_chief = false;
-    let init_n = b.init_actor_count.min(b.n_actors);
-    for i in 0..init_n {
-        let a = &b.actors[i];
-        if a.non_combatant() {
-            continue;
-        }
-        if a.is_chief() {
-            if a.side == 0 {
-                p_has_chief = true;
-            } else {
-                e_has_chief = true;
-            }
-        }
+    // One pass. Once both sides have an active unit and a surviving
+    // non-summon, no later chief or reserve can make either side lose.
+    let (mut chiefs, mut core, mut active) = (0u8, 0u8, 0u8);
+    for (i,a) in b.actors[..b.n_actors].iter().enumerate() {
+        if a.non_combatant() { continue; }
+        let bit = if a.side == 0 { 1 } else { 2 };
+        if i < b.init_actor_count && a.is_chief() { chiefs |= bit; }
+        if !a.alive() || a.is_immobile_mortar() || a.is_eggs() { continue; }
+        if !a.is_summon() && !a.is_lich() { core |= bit; }
+        if a.morale != MORALE_FLEEING && (bit == 1 || !a.leaving) { active |= bit; }
+        if active & core == 3 { return (false, -1); }
     }
-    for i in 0..b.n_actors {
-        let a = &b.actors[i];
-        if !a.alive() || a.non_combatant() || a.is_immobile_mortar() || a.is_eggs() {
-            continue;
-        }
-        if a.side == 0 {
-            p_alive += 1;
-            if !a.is_summon() && !a.is_lich() {
-                p_bros += 1;
-            }
-            if a.morale != MORALE_FLEEING {
-                p_active += 1;
-            }
-        } else {
-            e_alive += 1;
-            if !a.is_summon() && !a.is_lich() {
-                e_bros += 1;
-            }
-            if a.morale != MORALE_FLEEING && !a.leaving {
-                e_active += 1;
-            }
-        }
-    }
-    let p_out = if p_has_chief { p_bros == 0 || p_active == 0 } else { p_alive == 0 || p_active == 0 };
-    let e_out = if e_has_chief { e_bros == 0 || e_active == 0 } else { e_alive == 0 || e_active == 0 };
+    let present = active & (core | !chiefs);
+    let p_out = present & 1 == 0;
+    let e_out = present & 2 == 0;
     if p_out && e_out {
         (true, 2)
     } else if p_out {

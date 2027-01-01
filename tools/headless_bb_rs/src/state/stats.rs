@@ -703,6 +703,11 @@ impl FlatActor {
     /// `actor.getInitiative`: fatigue and lost stamina come off after the multiplier.
     #[inline]
     pub fn stat_initiative(&self) -> f32 {
+        self.initiative_at_fatigue(self.fat)
+    }
+
+    #[inline]
+    pub(crate) fn initiative_at_fatigue(&self, fatigue: i16) -> f32 {
         let base = if self.has_r1_init_unbaked != 0
             && (self.r1_init_base as f32 - self.r1_init_unbaked.round()).abs() < 1.0
         {
@@ -711,7 +716,7 @@ impl FlatActor {
             self.r1_init_base as f32
         };
         let value = (base + self.initiative_points()) * (self.initiative_mult() * self.init_mult)
-            - (self.fat as f32) * self.fatigue_to_initiative()
+            - (fatigue as f32) * self.fatigue_to_initiative()
             - self.init_loss;
         if self.exact_init { value.round() } else { value }
     }
