@@ -509,6 +509,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 					{
 						mh.onUnequip();
 						mh.onEquip();
+						::LocalBlackPyramid.Hands.restoreMeleeMastery(actor, mh);
 					}
 					actor.getSkills().update();
 				}
@@ -532,6 +533,7 @@ local countBagFreeSlots = ::LocalBlackPyramid.Hands.countBagFreeSlots;
 			{
 				oh.onUnequip();
 				oh.onEquip();
+				::LocalBlackPyramid.Hands.restoreMeleeMastery(this.m.Actor, oh);
 			}
 		}
 

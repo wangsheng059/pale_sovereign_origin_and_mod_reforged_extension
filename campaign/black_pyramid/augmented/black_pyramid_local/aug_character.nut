@@ -161,14 +161,14 @@ local function tryDualWieldEquip( _origFn, _self, _data, _resolveSourceItem )
 					inventory.m.Items[::Const.ItemSlot.Offhand][0] = ohBefore;
 					ohBefore.setContainer(inventory);
 					ohBefore.setCurrentSlotType(::Const.ItemSlot.Offhand);
-					try { ohBefore.onEquip(); } catch (e) {}
+					try { ohBefore.onEquip(); ::LocalBlackPyramid.Hands.restoreMeleeMastery(entity, ohBefore); } catch (e) {}
 				}
 			}
 
 			// Re-attach mainhand shared skill instances + recompute so the new
 			// offhand weapon's attack skills appear immediately.
 			local mhNow = inventory.getItemAtSlot(::Const.ItemSlot.Mainhand);
-			if (mhNow != null && mhNow != -1) { try { mhNow.onUnequip(); mhNow.onEquip(); } catch (e) {} }
+			if (mhNow != null && mhNow != -1) { try { mhNow.onUnequip(); mhNow.onEquip(); ::LocalBlackPyramid.Hands.restoreMeleeMastery(entity, mhNow); } catch (e) {} }
 			if (entity.getSkills() != null) entity.getSkills().update();
 			entity.setDirty(true);
 			return ret;

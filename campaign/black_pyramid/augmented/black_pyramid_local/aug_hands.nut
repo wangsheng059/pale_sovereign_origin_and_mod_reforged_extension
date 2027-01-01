@@ -253,7 +253,35 @@ local function countBagFreeSlots( _container )
 	return free;
 }
 
+// A raw weapon refresh rebuilds the weapon's own skills, but skips the
+// item-container callbacks. Replay only the melee mastery grants. Replaying
+// all perks here would replace Weapon Master's temporary stack mid-swap.
+local function restoreMeleeMastery( _actor, _item )
+{
+    local skills = _actor.getSkills();
+    if (skills == null || !_item.isItemType(::Const.Items.ItemType.MeleeWeapon)) return;
+    foreach (row in [
+        [::Const.Items.WeaponType.Axe, "perk.mastery.axe"],
+        [::Const.Items.WeaponType.Hammer, "perk.mastery.hammer"]
+    ])
+    {
+        if (!_item.isWeaponType(row[0])) continue;
+        local perk = skills.getSkillByID(row[1]);
+        if (perk == null || ::MSU.isNull(perk) || perk.isGarbage()) continue;
+
+        // Huge masks the two-handed flag for the UI while both hands are occupied.
+        local flags = _item.m.ItemType;
+        if (("bp_aug_huge_mh_mask" in _item.m && _item.m.bp_aug_huge_mh_mask)
+            || ("bp_aug_huge_offhand_2h" in _item.m && _item.m.bp_aug_huge_offhand_2h))
+            _item.m.ItemType = flags | ::Const.Items.ItemType.TwoHanded;
+        try { perk.onEquip(_item); }
+        catch (e) { _item.m.ItemType = flags; throw e; }
+        _item.m.ItemType = flags;
+    }
+}
+
 ::LocalBlackPyramid.Hands <- {
+    restoreMeleeMastery = restoreMeleeMastery,
     TwoWeaponPerkID = TwoWeaponPerkID,
     isPerkOffhanded = isPerkOffhanded,
     isOffhandableMelee = isOffhandableMelee,
