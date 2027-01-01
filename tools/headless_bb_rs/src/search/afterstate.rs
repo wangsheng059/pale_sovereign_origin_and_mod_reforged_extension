@@ -2890,11 +2890,26 @@ pub fn eval_afterstate_single_node_with_view(
     mode_macro: bool,
     temperature: f32,
 ) -> Result<(Vec<f32>, Vec<f32>, f32, Vec<f32>, Vec<f32>, Vec<CandidateAction>, usize), String> {
+    eval_afterstate_on_inputs_ready(view, root_uid, cands_override, fallback_regime, mode_macro, temperature, || {})
+}
+
+/// Release independent CPU work after the parallel feature extraction.
+/// Inference itself stays on the thread that owns the model configuration.
+pub(super) fn eval_afterstate_on_inputs_ready(
+    view: &PublicBoardView<'_>,
+    root_uid: usize,
+    cands_override: Option<&[CandidateAction]>,
+    fallback_regime: u8,
+    mode_macro: bool,
+    temperature: f32,
+    ready: impl FnOnce(),
+) -> Result<(Vec<f32>, Vec<f32>, f32, Vec<f32>, Vec<f32>, Vec<CandidateAction>, usize), String> {
     let input_timer = super::profile::start();
     let (raw_cands, cand_feats, n_valid) = extract_public_cands_meta_view(view, root_uid, cands_override, mode_macro);
     let k = n_valid.min(MAX_NN_CANDS);
     let cands = raw_cands[..k].to_vec();
     if k == 0 {
+        ready();
         return Ok((vec![0.0], vec![1.0], 0.0, vec![0.0], vec![0.0, 0.0], cands, 1));
     }
     let det_seed = ((view.raw.round as u64).wrapping_mul(1_000_003)) ^ ((root_uid as u64).wrapping_mul(9176)) ^ 0x5A5A_7979;
@@ -2913,6 +2928,7 @@ pub fn eval_afterstate_single_node_with_view(
         .collect();
     boards.extend(posts);
     super::profile::record(super::profile::Phase::RootInputs, input_timer, boards.len());
+    ready();
 
     let bsz = boards.len();
     let n_max = boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);

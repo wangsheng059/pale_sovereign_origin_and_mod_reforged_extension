@@ -371,7 +371,7 @@ fn stage_value(b: &FlatBattleState, uid: usize, field: &Survey, outlook: &Outloo
         let distance = b.map.tile_dist(tile, f.tile);
         let chance = if f.nearest_ally + 1 < distance { f.pursue.min(PURSUE_OTHER) } else { f.pursue };
         let closed = (distance - f.walk).max(1);
-        let mut value = (outlook.band(distance) * (1.0 - chance) + outlook.band(closed) * chance) * f.weight;
+        let mut value = (outlook.band(distance) * (1.0 - chance) + outlook.band(closed) * chance) * f.weight(b, uid);
         if value > 0.0 && barren != Barren::No && f.pursue <= PURSUE_IDLE && distance <= outlook.range + 1 + outlook.steps
             && (barren == Barren::Yes || !has_line(b, uid, tile, f.uid))
         {
@@ -428,9 +428,9 @@ fn engage_value(b: &FlatBattleState, uid: usize, field: &Survey) -> f32 {
     field.foes.iter().map(|f| {
         let distance = b.map.tile_dist(a.tile, f.tile);
         if distance <= steps + swing.max_r {
-            f.weight * if field.contact { ENGAGE_CONTACT } else { ENGAGE }
+            f.weight(b, uid) * if field.contact { ENGAGE_CONTACT } else { ENGAGE }
         } else if field.contact && (f.held || f.pursue <= PURSUE_IDLE) && distance <= walk + swing.max_r {
-            f.weight * JOIN
+            f.weight(b, uid) * JOIN
         } else {
             0.0
         }
@@ -757,7 +757,7 @@ fn approach(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
                 pointless = true;
                 continue;
             }
-            let value = f.weight + if can_strike { 1.0 } else { 0.0 } - hostiles_around(b, uid, tile) as f32 * CONTACT_CROWD
+            let value = f.weight(b, uid) + if can_strike { 1.0 } else { 0.0 } - hostiles_around(b, uid, tile) as f32 * CONTACT_CROWD
                 - f32::from(grid.best_steps[t]) * CONTACT_STEP;
             if contact.is_none_or(|(v, _)| value > v) {
                 contact = Some((value, tile));

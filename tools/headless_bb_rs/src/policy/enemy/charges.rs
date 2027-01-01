@@ -45,6 +45,30 @@ pub(super) struct Choice {
     pub spare: Option<Run>,
 }
 
+// One call to choose() evaluates multiple paths on one immutable board.
+// Only reuse terms independent of the start, route, landing and ram damage.
+#[derive(Default)]
+struct TargetScores {
+    threat: Option<f32>,
+    brace: Option<Hurt>,
+    last_weapon: Option<(AttackProfile, Hurt)>,
+    follow: [Option<f32>; 2],
+}
+
+#[derive(Default)]
+struct RouteScores(Vec<(usize, TargetScores)>);
+
+impl RouteScores {
+    fn for_target(&mut self, target: usize) -> &mut TargetScores {
+        // Most charges have one or two targets. Allocate only on a legal route.
+        let i = self.0.iter().position(|(id, _)| *id == target).unwrap_or_else(|| {
+            self.0.push((target, TargetScores::default()));
+            self.0.len() - 1
+        });
+        &mut self.0[i].1
+    }
+}
+
 /// What the plan does to its target (`estimateChargeOutcome`).
 struct Outcome {
     /// Chance that the target meets the horse with his spear, and what that costs the rider.
@@ -82,11 +106,11 @@ fn ram_damage(b: &FlatBattleState, target: usize, ram: f32) -> (f32, f32, Option
     (out.rider_hp as f32, wear, Some(Seat { dur, thrown: dur <= 0 }))
 }
 
-fn outcome(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> Outcome {
+fn outcome(b: &FlatBattleState, uid: usize, plan: &ChargePlan, scores: &mut TargetScores) -> Outcome {
     let (a, t) = (&b.actors[uid], &b.actors[plan.target]);
     let (mut brace_hit, mut brace_hurt) = (0.0, 0.0);
     if plan.brace {
-        let blow = hurt(b, plan.target, uid, &AttackProfile::primary_of(t));
+        let blow = *scores.brace.get_or_insert_with(|| hurt(b, plan.target, uid, &AttackProfile::primary_of(t)));
         brace_hit = blow.hit;
         brace_hurt = blow.dealt() * if a.mount.blocks_spears && a.mount.saddle > 0 { 0.75 } else { 1.0 };
     }
@@ -100,7 +124,15 @@ fn outcome(b: &FlatBattleState, uid: usize, plan: &ChargePlan) -> Outcome {
     let mut total = ram_hp + wear * 0.35;
     let mut lethal = 1.0;
     if let Some(p) = charge_strike(b, uid, plan).filter(|_| !ram_kills) {
-        weapon = hurt(b, uid, plan.target, &p);
+        // Check the whole resolved profile, including lance run, pincer and dive modifiers.
+        weapon = match &scores.last_weapon {
+            Some((prev, value)) if *prev == p => *value,
+            _ => {
+                let value = hurt(b, uid, plan.target, &p);
+                scores.last_weapon = Some((p, value));
+                value
+            }
+        };
         total += weapon.dealt() + smashed_shield(b, uid, plan.target, &p, weapon.hit);
         let mut on_hit = weapon.raw + wear * 0.25;
         if a.mount.has_perk(HORSE_TRAMPLE) && plan.len >= usize::from(a.mount.charge.trample_min) {
@@ -289,25 +321,29 @@ fn landing_risk(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePl
 }
 
 /// `AI.getChargeFollowUp`: what the points left at the landing tile still buy.
-fn follow_up(b: &FlatBattleState, uid: usize, plan: &ChargePlan, start: &Launch, lethal: f32) -> f32 {
+fn follow_up(b: &FlatBattleState, uid: usize, plan: &ChargePlan, start: &Launch, lethal: f32, scores: &mut RouteScores) -> f32 {
     let a = &b.actors[uid];
     let Some((ap, fatigue, mount_fat)) = charge_price_at(b, uid, plan.spectral, start.tile) else { return 0.0 };
     let left = a.ap - start.ap - ap;
     let landing = plan.landing();
-    let around = |p: &AttackProfile| {
+    let mut around = |p: &AttackProfile, slot: usize| {
         (0..b.n_actors).filter(|&o| {
             let t = &b.actors[o];
             t.side != a.side && t.alive_on_map() && !t.non_combatant() && in_reach(b, landing, t.tile, p)
-        }).map(|o| weigh(b, uid, o, *p, false).worth * if o == plan.target { 1.0 - lethal } else { 1.0 }).fold(0.0, f32::max)
+        }).map(|o| {
+            // Both profiles are fixed for the rider. Reach and survival vary by route.
+            let worth = *scores.for_target(o).follow[slot].get_or_insert_with(|| weigh(b, uid, o, *p, false).worth);
+            worth * if o == plan.target { 1.0 - lethal } else { 1.0 }
+        }).fold(0.0, f32::max)
     };
     let swing = AttackProfile::reaction_of(a);
     let mut best = 0.0f32;
     if left >= swing.ap_cost && (!a.uses_fatigue() || a.fat_max - a.fat - fatigue >= swing.fat_cost) {
-        best = around(&swing);
+        best = around(&swing, 0);
     }
     if a.mount.fat_left() - start.fat - mount_fat >= FAT_BITE && left >= 3 {
         if let Some(bite) = crate::combat::mount_strike(a) {
-            best = best.max(around(&bite));
+            best = best.max(around(&bite, 1));
         }
     }
     best
@@ -329,14 +365,15 @@ fn smite_value(b: &FlatBattleState, uid: usize, start: &Launch, weapon: &Hurt) -
 }
 
 /// Net worth of a charge on hooves (`AI.scoreChargePlan`).
-fn net_of(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, start: &Launch) -> f32 {
+fn net_of(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, start: &Launch, scores: &mut RouteScores) -> f32 {
     let (a, t) = (&b.actors[uid], &b.actors[plan.target]);
     let m = &a.mount;
-    let out = outcome(b, uid, plan);
+    let target = scores.for_target(plan.target);
+    let out = outcome(b, uid, plan, target);
     let landing = plan.landing();
     let end_air = plan.mode == ChargeMode::Air;
     let crowd = hostiles_around_layer(b, a.side, landing, end_air);
-    let focus = (out.total / toughness(t)).min(1.0) * turn_threat(b, plan.target, uid);
+    let focus = (out.total / toughness(t)).min(1.0) * *target.threat.get_or_insert_with(|| turn_threat(b, plan.target, uid));
     let mut value = target_value(b, plan.target, &out.weapon) * TARGET + (out.total + FOCUS * focus) * DAMAGE_VALUE
         + (if out.ram_kills { KILL + 0.10 } else { KILL }) * out.lethal
         + if out.ram_dismounts { 0.55 } else { 0.0 } + 0.75 * out.pull_dismounts
@@ -347,7 +384,7 @@ fn net_of(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, st
     if m.has_perk(HORSE_HOOVES) {
         value += 0.15 * crowd.min(3) as f32;
     }
-    value += follow_up(b, uid, plan, start, out.lethal) * FOLLOW_UP;
+    value += follow_up(b, uid, plan, start, out.lethal, scores) * FOLLOW_UP;
     if !out.ram_kills {
         value += smite_value(b, uid, start, &out.weapon);
     }
@@ -386,7 +423,7 @@ fn net_of(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, st
 }
 
 /// Net worth of a charge through the ranks: the souls it drains on the way count as well.
-fn spectral_net(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan) -> f32 {
+fn spectral_net(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePlan, scores: &mut RouteScores) -> f32 {
     let (a, t) = (&b.actors[uid], &b.actors[plan.target]);
     let start = Launch { tile: a.tile, ap: 0, fat: 0 };
     let (per_passed, impact) = spectral_damage(b, uid);
@@ -397,7 +434,7 @@ fn spectral_net(b: &FlatBattleState, uid: usize, field: &Survey, plan: &ChargePl
     let value = target_value(b, plan.target, &weapon) * 1.05
         + plan.passed as f32 * (0.40 + per_passed as f32 * 0.025)
         + weapon.hit * (impact * 0.032 + bonus * 0.024 + weapon.damage * DAMAGE_VALUE) + KILL * lethal
-        + follow_up(b, uid, plan, &start, lethal) * FOLLOW_UP
+        + follow_up(b, uid, plan, &start, lethal, scores) * FOLLOW_UP
         + match plan.pincer { 0 => 0.0, 1 => 0.40, _ => 0.70 }
         + if t.body_arm >= 150 { 0.45 } else { 0.15 } + if is_backliner(t) { 0.35 } else { 0.0 };
     let end_air = plan.mode == ChargeMode::Air;
@@ -454,6 +491,7 @@ pub(super) fn choose(
         return out;
     }
     let bar = MIN_NET.max(standing * 0.98);
+    let mut scores = RouteScores::default();
     let here = Launch { tile: a.tile, ap: 0, fat: 0 };
     if RiderAction::Spectral.ready(a) && can_charge_from(b, uid, &here, true) {
         for foe in &field.foes {
@@ -461,7 +499,7 @@ pub(super) fn choose(
                 if unsafe_landing(b, uid, &plan) {
                     return;
                 }
-                let net = spectral_net(b, uid, field, &plan);
+                let net = spectral_net(b, uid, field, &plan, &mut scores);
                 if net > bar && out.best.is_none_or(|o| net > o.net) {
                     out.best = Some(Run { start: here, steps: 0, walk_ap: 0, plan, net });
                 }
@@ -469,7 +507,7 @@ pub(super) fn choose(
         }
     }
     if RiderAction::Charge.ready(a) && can_charge_from(b, uid, &here, false) {
-        search(b, uid, field, &here, (0, 0), bar, &mut out);
+        search(b, uid, field, &here, (0, 0), bar, &mut out, &mut scores);
     }
     let engaged = zoc_count_at_layer(b, a.tile, a.side, a.is_airborne()) > 0;
     let Some((ap, fat, mount_fat)) = charge_price(b, uid, false).filter(|_| !engaged) else { return out };
@@ -501,7 +539,7 @@ pub(super) fn choose(
         let t = tile as usize;
         let start = Launch { tile, ap: a.net_move_ap(grid.best_ap[t], grid.best_steps[t]), fat: grid.best_fat[t] };
         if can_charge_from(b, uid, &start, false) {
-            search(b, uid, field, &start, (grid.best_steps[t], grid.best_ap[t]), bar, &mut out);
+            search(b, uid, field, &start, (grid.best_steps[t], grid.best_ap[t]), bar, &mut out, &mut scores);
         }
     }
     out
@@ -525,7 +563,7 @@ fn launch_tiles(b: &FlatBattleState, uid: usize, field: &Survey, grid: &ReachGri
         }
         let best = field.foes.iter().filter_map(|f| {
             let distance = b.map.tile_dist(tile, f.tile);
-            (2..=range + 1).contains(&distance).then(|| (distance as f32 - 1.0) / range as f32 + f.weight)
+            (2..=range + 1).contains(&distance).then(|| (distance as f32 - 1.0) / range as f32 + f.weight(b, uid))
         }).fold(f32::NEG_INFINITY, f32::max);
         best.is_finite().then(|| (best - b.map.tile_dist(a.tile, tile) as f32 * 0.08, tile))
     }).collect();
@@ -534,7 +572,10 @@ fn launch_tiles(b: &FlatBattleState, uid: usize, field: &Survey, grid: &ReachGri
     tiles.into_iter().map(|(_, tile)| tile).collect()
 }
 
-fn search(b: &FlatBattleState, uid: usize, field: &Survey, start: &Launch, (steps, walk_ap): (i8, i16), bar: f32, out: &mut Choice) {
+fn search(
+    b: &FlatBattleState, uid: usize, field: &Survey, start: &Launch, (steps, walk_ap): (i8, i16),
+    bar: f32, out: &mut Choice, scores: &mut RouteScores,
+) {
     let origin = b.actors[uid].tile;
     for foe in &field.foes {
         // Only the strongest run to each landing tile is weighed.
@@ -551,7 +592,7 @@ fn search(b: &FlatBattleState, uid: usize, field: &Survey, start: &Launch, (step
             if unsafe_landing(b, uid, &plan) {
                 continue;
             }
-            let net = net_of(b, uid, field, &plan, start) - detour;
+            let net = net_of(b, uid, field, &plan, start, scores) - detour;
             let found = Run { start: *start, steps, walk_ap, plan, net };
             if net > bar {
                 if out.best.is_none_or(|o| net > o.net) {

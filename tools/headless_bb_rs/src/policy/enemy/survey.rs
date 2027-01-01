@@ -10,7 +10,7 @@ pub(super) const PURSUE: f32 = 0.90;
 pub(super) const PURSUE_OTHER: f32 = 0.35;
 pub(super) const PURSUE_IDLE: f32 = 0.12;
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Foe {
     pub uid: usize,
     pub tile: i16,
@@ -26,8 +26,24 @@ pub(super) struct Foe {
     pub walk: i32,
     pub reach: i32,
     pub swing_ap: i16,
-    pub weight: f32,
+    weight: std::cell::OnceCell<f32>,
     pub backliner: bool,
+}
+
+impl Foe {
+    // A survey belongs to just one decision. Ranged riders, an immediate
+    // blow and paths rejected on geometry often need no approach weights.
+    pub fn weight(&self, b: &FlatBattleState, uid: usize) -> f32 {
+        *self.weight.get_or_init(|| {
+            let swing = AttackProfile::reaction_of(&b.actors[uid]);
+            let hit = hurt(b, uid, self.uid, &swing);
+            let mut weight = (0.45 + target_value(b, self.uid, &hit) * 0.5).clamp(0.25, 1.2);
+            if self.backliner { weight += 0.25; }
+            if self.fleeing { weight *= 0.4; }
+            if !self.held && is_bracing(&b.actors[self.uid]) { weight *= 0.7; }
+            weight
+        })
+    }
 }
 
 #[derive(Copy, Clone, Debug)]
@@ -89,14 +105,13 @@ impl Survey {
             (a.side == me.side && a.alive_on_map() && !a.non_combatant())
                 .then(|| Ally { uid: o, tile: a.tile, walker: !a.mount.is_cavalry(), ranged: a.is_ranged() })
         }).collect();
-        let swing = AttackProfile::reaction_of(me);
         let mut foes = Vec::new();
         for o in 0..b.n_actors {
             let t = &b.actors[o];
             if t.side == me.side || !t.alive_on_map() || t.non_combatant() || !b.tracks_foe(uid, o) {
                 continue;
             }
-            foes.push(profile(b, uid, o, &allies, &swing));
+            foes.push(profile(b, uid, o, &allies));
         }
         let mut out = Self { foes, allies, contact: false, line_holds: false };
         out.read_line(b, uid);
@@ -158,7 +173,7 @@ pub(super) fn is_bracing(a: &FlatActor) -> bool {
         && (a.flags2 & FL2_HAS_SPEAR_WEP != 0 || a.flags & FL_HAS_POLEARM_WEP != 0)
 }
 
-fn profile(b: &FlatBattleState, uid: usize, foe: usize, allies: &[Ally], swing: &AttackProfile) -> Foe {
+fn profile(b: &FlatBattleState, uid: usize, foe: usize, allies: &[Ally]) -> Foe {
     let t = &b.actors[foe];
     let fleeing = t.morale == MORALE_FLEEING;
     let ranged = t.is_ranged();
@@ -171,18 +186,8 @@ fn profile(b: &FlatBattleState, uid: usize, foe: usize, allies: &[Ally], swing: 
     };
     let backliner = is_backliner(t);
     // `AI.getTargetWeight`.
-    let mut weight = (0.45 + target_value(b, foe, &hurt(b, uid, foe, swing)) * 0.5).clamp(0.25, 1.2);
-    if backliner {
-        weight += 0.25;
-    }
-    if fleeing {
-        weight *= 0.4;
-    }
-    if !held && is_bracing(t) {
-        weight *= 0.7;
-    }
     Foe {
-        uid: foe, tile: t.tile, fleeing, ranged, held, free, pursue, weight, backliner,
+        uid: foe, tile: t.tile, fleeing, ranged, held, free, pursue, weight: std::cell::OnceCell::new(), backliner,
         nearest_ally: allies.iter().map(|a| b.map.tile_dist(a.tile, t.tile)).min().unwrap_or(99),
         walk: if free { walk_tiles(t) } else { 0 },
         reach: if !ranged && t.pri_max_r >= 2 { 2 } else { 1 },

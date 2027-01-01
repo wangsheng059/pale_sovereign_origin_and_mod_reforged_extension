@@ -1,6 +1,6 @@
 use super::afterstate::{
     batch_eval_afterstate_priors_ort, eval_afterstate_antisym_values,
-    eval_afterstate_antisym_values_with_sym, eval_afterstate_single_node_with_view,
+    eval_afterstate_antisym_values_with_sym, eval_afterstate_on_inputs_ready,
     eval_afterstate_values_1b, eval_afterstate_values_and_aux_1b, has_afterstate_scorer,
 };
 use super::doctrine_router::route_sym_state;
@@ -2588,31 +2588,32 @@ pub fn ismcts_search(
     let need_nn = cand_priors.is_none() && use_internal_nn_priors
         && has_afterstate_scorer() && ort_eval::has_afterstate_model();
     let mut timing = Vec::new();
-    let mut evaluate = || {
-        if need_nn {
+    let measure = || {
+        let mut unique = cands.clone();
+        if let Some(i) = alias_idx { unique.remove(i); }
+        super::timing::measure(&beliefs, nb, root_uid, &unique, fallback_regime, enemy_aggro_mode, rng_seed)
+    };
+    if need_nn {
+        let output = &mut timing;
+        rayon::in_place_scope(|scope| {
+            // Avoid queuing the feature pack behind the longer timing tasks.
+            // The independent timing tasks can now overlap the model call.
+            let ready = move || {
+                if compare_timing {
+                    scope.spawn(move |_| *output = measure());
+                }
+            };
             let t_nn = Instant::now();
             if let Ok((_, probs, v_pre, _, _, _, _)) =
-                eval_afterstate_single_node_with_view(&root_view, root_uid, Some(&cands), fallback_regime, mode_macro, 1.15)
+                eval_afterstate_on_inputs_ready(&root_view, root_uid, Some(&cands), fallback_regime, mode_macro, 1.15, ready)
             {
                 computed_nn_ms = t_nn.elapsed().as_secs_f64() * 1000.0;
                 computed_root_v = v_pre;
                 computed_root_priors = Some(probs);
             }
-        }
-    };
-    if compare_timing && (need_nn || cand_priors.is_some()) {
-        let mut unique = cands.clone();
-        if let Some(i) = alias_idx { unique.remove(i); }
-        // Keep the model call on the configured caller thread. Only the
-        // independent CPU rollouts are moved onto the worker pool.
-        rayon::in_place_scope(|scope| {
-            scope.spawn(|_| {
-                timing = super::timing::measure(&beliefs, nb, root_uid, &unique, fallback_regime, enemy_aggro_mode, rng_seed);
-            });
-            evaluate();
         });
-    } else {
-        evaluate();
+    } else if compare_timing && cand_priors.is_some() {
+        timing = measure();
     }
 
     if let Some(p) = computed_root_priors.as_mut() {
