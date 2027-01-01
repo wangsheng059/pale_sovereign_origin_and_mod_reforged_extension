@@ -3,6 +3,7 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import re
 from wait_summary import summarize
 
 
@@ -43,6 +44,8 @@ def skills(events, actor):
 
 def windows(trial):
     events, reasons = phases(trial)
+    sources = {(int(r),int(a)): dict(ap=int(ap),threshold=int(t),path=path.strip())
+               for r,a,ap,t,path in re.findall(r"\[PrivatePB\] waitSource (\d+) (\d+) (\d+) (\d+)([^\r\n]*)",trial)}
     slots = [i for i,e in enumerate(events) if e["event"] in ("start","resume")]
     starts = {(e["round"],e["actor"],e["event"]):i for i in slots for e in [events[i]]}
     keys = set()
@@ -70,7 +73,7 @@ def windows(trial):
         bonuses = [a["detail"] for a in duration if a["event"]=="fangs"]
         used = [a["detail"] for a in duration if a["event"]=="fangsUsed"]
         assert len(used) <= 1 and all(b=="15/15/15" for b in bonuses)
-        yield dict(wait=e,order=order,localConsidered=reasons[rnd,who,e["ap"]],
+        yield dict(wait=e,order=order,source=sources.get((rnd,who)),localConsidered=reasons[rnd,who,e["ap"]],
                    interveningTurns=sum(i<j<end for j in slots),
                    loss=sum(int(a["detail"]) for a in harm),
                    killed=any(a["hp"]<=0 for a in harm),

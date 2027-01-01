@@ -94,6 +94,16 @@
     mod.hook("scripts/ui/screens/tactical/modules/turn_sequence_bar/turn_sequence_bar", function(q) {
         q.entityWaitTurn = @(__original) function(_entity) {
             if (!bench.Active || _entity == null) return __original(_entity);
+            if (_entity.getID() in bench.Units && bench.Units[_entity.getID()]) {
+                local path = "";
+                for (local level=2; level<=7; ++level) {
+                    local frame = ::getstackinfos(level);
+                    if (frame == null) break;
+                    path += " " + frame.src + "/" + frame.func;
+                }
+                ::logInfo("[PrivatePB] waitSource " + ::Time.getRound() + " " + _entity.getID()
+                    + " " + _entity.getActionPoints() + " " + ::Const.Movement.AutoEndTurnBelowAP + path);
+            }
             local seq = "";
             foreach (u in this.m.CurrentEntities)
                 if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isTurnDone()) seq += u.getID() + ",";
