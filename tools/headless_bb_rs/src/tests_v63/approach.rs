@@ -118,7 +118,10 @@ fn inherited_activity_is_not_a_simulated_action_that_unlocks_a_blocked_slot() {
     assert_eq!(b.actors[0].live_tiles_moved_at_root, 2);
     assert!(b.actors[0].is_live_slot_idx_root_unusable(0));
     let order = CandidateAction::with_slot(ATTACK_PRIMARY_KIND, 0, 4 * 18 + 4, 1, 0);
-    assert_eq!(execute_candidate_rs(&mut b, 0, &order, REGIME_NO_FALLBACK), 0);
+    assert_eq!(
+        execute_candidate_rs(&mut b, 0, &order, REGIME_NO_FALLBACK),
+        0
+    );
     assert_eq!(b.actors[0].ap, 9);
     b.actors[0].cut_short = CutShort::Resuming;
     assert!(on_actor_turn_start(&mut b, 0));

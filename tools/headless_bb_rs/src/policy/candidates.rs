@@ -281,7 +281,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     }
     if a.front.has_actions { super::frontier_skills::candidates(b, uid, &mut alts); }
     if a.skills & (SK_SHAMAN_ROOT | SK_INSECTS | SK_GOBLIN_WHIP | SK_RAISE_UNDEAD) != 0
-        || a.has_skill_slot(SSID_HORROR) || a.has_skill_slot(SSID_MIASMA) {
+        || a.has_skill_slot(SSID_HORROR) || a.has_skill_slot(SSID_MIASMA) || a.has_skill_slot(SSID_DRUMS_OF_WAR) {
         super::incantations::candidates(b,uid,&mut alts);
     }
     if a.mount.riding || a.is_flyer() {

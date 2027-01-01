@@ -779,7 +779,7 @@ fn stand(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
         !f.fleeing && acts_before(b, f.uid, uid) && (f.ranged || b.map.tile_dist(a.tile, f.tile) <= f.walk + f.reach)
     });
     let costs_a_charge = Outlook::of(b, uid, 0, 0).ready && !Outlook::of(b, uid, fatigue, 0).ready;
-    let can = !a.is_airborne() && a.skills & SK_SHIELDWALL != 0 && a.has_shield() && a.effects & EFF_SHIELDWALL == 0 && a.ap >= ap
+    let can = a.skills & SK_SHIELDWALL != 0 && a.has_shield() && a.effects & EFF_SHIELDWALL == 0 && a.ap >= ap
         && a.can_afford_skill_fat(fatigue) && !a.is_live_slot_root_unusable(SSID_SHIELDWALL);
     if !can || !threatened || costs_a_charge {
         return Some(idle(b, uid));

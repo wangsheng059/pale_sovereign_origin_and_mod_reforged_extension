@@ -325,7 +325,7 @@ pub fn has_linked_shieldwall(b: &FlatBattleState, ti: usize) -> bool {
             let occ = b.occ_actor[nb as usize];
             if occ >= 0 && (occ as usize) != ti {
                 let al = &b.actors[occ as usize];
-                if al.alive() && al.side == t.side && (al.effects & EFF_SHIELDWALL) != 0 {
+                if al.alive() && al.side == t.side && al.same_layer(t) && (al.effects & EFF_SHIELDWALL) != 0 {
                     return true;
                 }
             }

@@ -399,7 +399,14 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
         }
         5 => {
             let (sw_ap, fc) = shieldwall_costs(b, uid);
-            if !b.actors[uid].is_airborne() && b.actors[uid].ap >= sw_ap && b.actors[uid].has_shield() && b.actors[uid].can_afford_skill_fat(fc) {
+            let a = &b.actors[uid];
+            // Flight restricts adjacent bonuses to the same layer. A rider
+            // with a usable shield can still raise it while airborne.
+            if a.ap >= sw_ap && a.has_shield() && a.can_afford_skill_fat(fc)
+                && !a.is_stunned() && !a.is_sleeping() && !a.is_captive() && !a.is_swallowed()
+                && a.effects & EFF_SHIELDWALL == 0
+                && (a.flags2 & FL2_LIVE_SKILLS == 0 || a.has_skill_slot(SSID_SHIELDWALL))
+                && !a.is_live_slot_root_unusable(SSID_SHIELDWALL) {
                 #[cfg(feature="decision-trace")]
                 crate::policy::observation::mark(b,uid,None,"actives.shieldwall",uid as i16,b.actors[uid].tile);
                 b.actors[uid].ap -= sw_ap;
@@ -738,7 +745,8 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     && b.can_pinpoint(uid, dest, ti)
                     && (!p.is_ranged || air || b.actors[ti].is_airborne() || b.is_root_step_ranged_los_ok(uid, dest, ti))
                     && p.primary_reaches(&b.map, &b.actors[uid], dest, &b.actors[ti], d_dest)
-                    && (!p.is_ranged || (zoc_count_at_layer(b, dest, b.actors[uid].side, air) == 0 && has_los_actors(b, uid, dest, ti, b.actors[ti].tile)));
+                    && (!p.is_ranged || (b.actors[uid].may_fire_primary(zoc_count_at_layer(b, dest, b.actors[uid].side, air))
+                        && crate::hex::can_aim(b, uid, dest, b.actors[ti].tile)));
                 let (post_ap_c, post_fat_c) = p.cost_after_move(&b.actors[uid], mv_steps);
                 let actor = &b.actors[uid];
                 let res_ok = actor.ap >= mv_ap

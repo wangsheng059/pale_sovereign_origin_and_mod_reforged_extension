@@ -98,7 +98,7 @@ pub(super) fn can_shield(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let (ap, fat) = shieldwall_costs(b, uid);
     let knows = a.has_skill_slot(SSID_SHIELDWALL) || a.flags2 & FL2_LIVE_SKILLS == 0 && a.skills & SK_SHIELDWALL != 0;
-    !a.is_airborne() && a.has_shield() && knows && a.effects & (EFF_SHIELDWALL | EFF_ADRENALINE) == 0 && a.ap >= ap
+    a.has_shield() && knows && a.effects & (EFF_SHIELDWALL | EFF_ADRENALINE) == 0 && a.ap >= ap
         && a.can_afford_skill_fat(fat) && !a.is_live_slot_root_unusable(SSID_SHIELDWALL)
 }
 

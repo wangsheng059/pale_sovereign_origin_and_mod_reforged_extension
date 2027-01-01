@@ -117,6 +117,7 @@ pub(super) fn add_defensive_actions(
     let sw_slot = a.find_skill_slot_idx(SSID_SHIELDWALL).map_or(-1, |i| i as i8);
     let (sw_ap_c, sw_fat_c) = shieldwall_costs(b, uid);
     if a.has_shield() && (a.skills & SK_SHIELDWALL) != 0 && (a.effects & EFF_SHIELDWALL) == 0
+        && !a.is_live_slot_root_unusable(SSID_SHIELDWALL)
         && a.ap >= sw_ap_c && a.can_afford_skill_fat(sw_fat_c)
     {
         let (sw_imm_m, sw_in_rng_s) = if my_zoc == 0 {
@@ -342,7 +343,7 @@ pub(super) fn add_defensive_actions(
             }
         }
         ps_items.sort_by(|x, y| y.0.partial_cmp(&x.0).unwrap_or(std::cmp::Ordering::Equal).then(x.1.cmp(&y.1)));
-        for (idx, &(_, tile, mslot, bprio)) in ps_items.iter().take(2).enumerate() {
+        for (idx, &(_, tile, mslot, bprio)) in ps_items.iter().take(if is_wide_enum { 6 } else { 2 }).enumerate() {
             push_cand_dedup(alts, CandidateAction::with_slot(PASSING_STEP_KIND, mslot, tile, -1, bprio - (idx as i16) * 7));
         }
     }

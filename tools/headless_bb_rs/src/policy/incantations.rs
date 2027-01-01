@@ -5,6 +5,26 @@ use crate::combat::*;
 use crate::hex::actor_zoc_count_at;
 use crate::state::*;
 
+pub(super) const DRUM_HEARING: i32 = 8;
+
+fn audience(a: &FlatActor, o: &FlatActor) -> bool {
+    a.side == o.side && a.faction == o.faction && o.alive_on_map()
+        && o.uses_fatigue() && !o.talents.has(Talent::Drummed)
+}
+
+fn drum_worthwhile(b: &FlatBattleState, uid: usize) -> bool {
+    let a = &b.actors[uid];
+    b.actors[..b.n_actors].iter().enumerate().any(|(i, o)| {
+        i != uid && o.fat > 20 && o.morale != MORALE_FLEEING && audience(a, o)
+            && b.map.tile_dist(a.tile, o.tile) <= DRUM_HEARING
+    })
+}
+
+pub(super) fn try_drum(b: &mut FlatBattleState, uid: usize) -> bool {
+    b.actors[uid].has_skill_slot(SSID_DRUMS_OF_WAR)
+        && drum_worthwhile(b, uid) && cast_at(b, uid, SSID_DRUMS_OF_WAR, uid)
+}
+
 fn in_range(b: &FlatBattleState, uid: usize, si: usize, tile: i16) -> bool {
     let a = &b.actors[uid];
     let sid = a.skill_slots[si].ssid;
@@ -43,7 +63,6 @@ pub(crate) fn root_reaches_foe(b: &FlatBattleState, uid: usize, center: usize) -
 fn valid(b: &FlatBattleState, uid: usize, si: usize, t: usize) -> bool {
     let a = &b.actors[uid];
     if t >= b.n_actors
-        || t == uid
         || si >= a.n_skill_slots as usize
         || a.is_live_slot_idx_root_unusable(si)
         || a.is_sleeping()
@@ -55,7 +74,10 @@ fn valid(b: &FlatBattleState, uid: usize, si: usize, t: usize) -> bool {
     }
     let actor = &b.actors[t];
     let sid = a.skill_slots[si].ssid;
-    if !actor.alive_on_map()
+    if sid == SSID_DRUMS_OF_WAR {
+        return t == uid && a.alive_on_map();
+    }
+    if t == uid || !actor.alive_on_map()
         || actor.non_combatant()
         || !in_range(b, uid, si, actor.tile)
         || !b.is_root_skill_target_ok(uid, Some(si), sid, t)
@@ -97,6 +119,7 @@ pub(super) fn candidates(b: &FlatBattleState, uid: usize, out: &mut Vec<Candidat
                 | SSID_HORROR
                 | SSID_MIASMA
                 | SSID_RAISE_UNDEAD
+                | SSID_DRUMS_OF_WAR
         ) {
             continue;
         }
@@ -105,6 +128,12 @@ pub(super) fn candidates(b: &FlatBattleState, uid: usize, out: &mut Vec<Candidat
         }
         let (ap, fat) = a.slot_ap_fat_by_idx(si);
         if a.ap < ap || !a.can_afford_skill_fat(fat) {
+            continue;
+        }
+        if sid == SSID_DRUMS_OF_WAR {
+            if valid(b, uid, si, uid) && drum_worthwhile(b, uid) {
+                out.push(CandidateAction::with_slot(INCANTATION_KIND, si as i8, a.tile, uid as i16, 84));
+            }
             continue;
         }
         if sid == SSID_RAISE_UNDEAD {
@@ -196,7 +225,11 @@ pub(super) fn execute(b: &mut FlatBattleState, uid: usize, c: &CandidateAction) 
     if sid == SSID_MIASMA {
         return raise_miasma(b, uid, c.dest_tile);
     }
-    let (ap, fat) = a.blow_cost(si);
+    let (ap, fat) = if sid == SSID_DRUMS_OF_WAR {
+        a.slot_ap_fat_by_idx(si)
+    } else {
+        a.blow_cost(si)
+    };
     if a.ap < ap || !a.can_afford_skill_fat(fat) {
         return false;
     }
@@ -206,6 +239,16 @@ pub(super) fn execute(b: &mut FlatBattleState, uid: usize, c: &CandidateAction) 
     b.actors[uid].pay_action_fatigue(fat);
     b.actors[uid].used_skill = 1;
     match sid {
+        // The eight-hex radius decides whether to play. The effect itself
+        // reaches the entire faction, including the drummer after payment.
+        SSID_DRUMS_OF_WAR => {
+            for i in 0..b.n_actors {
+                if (i == uid || b.actors[i].fat > 0) && audience(&b.actors[uid], &b.actors[i]) {
+                    b.actors[i].shed_fatigue(15);
+                    b.actors[i].talents.learn(Talent::Drummed);
+                }
+            }
+        }
         SSID_SHAMAN_ROOT => super::take_root(b, uid, t),
         SSID_GOBLIN_WHIP => super::whipped(&mut b.actors[t]),
         SSID_INSECTS => b.swarm(t),

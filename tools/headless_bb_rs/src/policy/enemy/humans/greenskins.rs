@@ -5,10 +5,6 @@ use crate::combat::{calc_hitchance, check_mental, check_morale_dir, AttackProfil
 use crate::hex::zoc_count_at;
 use crate::state::*;
 
-/// `BoostStaminaBehavior` looks at allies this near and at least this tired; the drums relieve all of them.
-const DRUM_AUDIENCE: i32 = 8;
-const TIRED: i16 = 20;
-const DRUM_RELIEF: i16 = 15;
 const WARCRY_RELIEF: i16 = 20;
 /// `Const.AI.Behavior.Score`. A warcry in the melee counts half (`WarCryInMeleeMult`).
 const WARCRY: f32 = 50.0;
@@ -19,7 +15,7 @@ const INSECTS: f32 = 60.0;
 pub(super) fn act(b: &mut FlatBattleState, uid: usize) -> bool {
     // Warcry and the beastmaster's whip work once a turn; nobody has both.
     let spent = b.actors[uid].effects & EFF_WARCRY_USED != 0;
-    !spent && (crack(b, uid) || shout(b, uid)) || drum(b, uid) || drive(b, uid) || cast(b, uid)
+    !spent && (crack(b, uid) || shout(b, uid)) || crate::policy::incantations::try_drum(b, uid) || drive(b, uid) || cast(b, uid)
 }
 
 /// A beastmaster keeps his unholds in hand first of all, every turn. Here it only costs him the points.
@@ -84,25 +80,6 @@ pub(crate) fn warcry_heard(b: &mut FlatBattleState, uid: usize) {
     }
 }
 
-fn drum(b: &mut FlatBattleState, uid: usize) -> bool {
-    let a = &b.actors[uid];
-    let Some(price) = payable(a, SSID_DRUMS_OF_WAR) else { return false };
-    let (tile, side, faction) = (a.tile, a.side, a.faction);
-    let ours = |o: &FlatActor| o.alive_on_map() && o.side == side && o.faction == faction;
-    let worn = b.actors[..b.n_actors].iter().enumerate().any(|(i, o)| {
-        i != uid && ours(o) && o.fat > TIRED && o.morale != MORALE_FLEEING && b.map.tile_dist(tile, o.tile) <= DRUM_AUDIENCE
-    });
-    if !worn {
-        return false;
-    }
-    pay(b, uid, price);
-    for o in b.actors[..b.n_actors].iter_mut().filter(|o| ours(o)) {
-        o.fat = (o.fat - DRUM_RELIEF).max(0);
-    }
-    true
-}
-
-/// The overseer's whip. Shaken goblins come first; for one who is merely steady he does not forgo a shot.
 fn drive(b: &mut FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let Some(_) = payable(a, SSID_GOBLIN_WHIP) else { return false };

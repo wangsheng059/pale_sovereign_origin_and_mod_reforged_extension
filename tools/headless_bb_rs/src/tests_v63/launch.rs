@@ -30,10 +30,19 @@ fn the_last_point_can_buy_a_launch_and_the_second_command_still_fits() {
         assert_eq!(a.ap, ap - 1);
         assert_eq!(a.mount.refunded, 1);
         assert!(!a.mount.charged);
-        assert!(offers.iter().any(|c| c.dest_tile == a.tile && c.kind == MOVE_ENGAGE_KIND));
+        assert!(offers
+            .iter()
+            .any(|c| c.dest_tile == a.tile && c.kind == MOVE_ENGAGE_KIND));
         assert!(can_charge(&b, 0, false));
         let plan = best_charge(&b, 0, 1, false).unwrap();
-        assert_eq!(plan.mode, if air { ChargeMode::Dive } else { ChargeMode::Ground });
+        assert_eq!(
+            plan.mode,
+            if air {
+                ChargeMode::Dive
+            } else {
+                ChargeMode::Ground
+            }
+        );
         let hint = b.actors[0].mount.pending_charge.unwrap();
         assert_eq!(hint.target, 1);
         let mut blocked = b.fast_clone(123);
@@ -41,7 +50,10 @@ fn the_last_point_can_buy_a_launch_and_the_second_command_still_fits() {
         std::sync::Arc::make_mut(&mut blocked.map).static_blocked[hint.landing as usize] = 1;
         let before = blocked.actors[0];
         assert!(!crate::policy::enemy::resume_charge(&mut blocked, 0));
-        assert_eq!((blocked.actors[0].ap, blocked.actors[0].mount.fat), (before.ap, before.mount.fat));
+        assert_eq!(
+            (blocked.actors[0].ap, blocked.actors[0].mount.fat),
+            (before.ap, before.mount.fat)
+        );
         assert!(!blocked.actors[0].mount.charged);
         assert!(blocked.actors[0].mount.pending_charge.is_none());
         assert_eq!(step_by_script(&mut b, 0), Some(1));
@@ -64,7 +76,10 @@ fn a_launch_without_the_move_budget_or_mount_stamina_cannot_spend_partial_resour
             let a = b.actors[0];
             assert_eq!(step_rider(&mut b, 0), None);
             let after = &b.actors[0];
-            assert_eq!((after.tile, after.ap, after.mount.fat), (a.tile, a.ap, a.mount.fat));
+            assert_eq!(
+                (after.tile, after.ap, after.mount.fat),
+                (a.tile, a.ap, a.mount.fat)
+            );
         }
     }
 }

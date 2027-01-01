@@ -33,7 +33,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
             SSID_RAISE_UNDEAD => raisers::raise(b, uid, slot),
             SSID_POSSESS_UNDEAD => raisers::possess(b, uid, slot),
             SSID_ANCESTRAL_SUMMONS => raisers::summon(b, uid, slot),
-            SSID_DRUMS_OF_WAR => barbarians::drum(b, uid, slot),
+            SSID_DRUMS_OF_WAR => crate::policy::incantations::try_drum(b, uid).then_some(1),
             SSID_CRACK_THE_WHIP => barbarians::crack_whip(b, uid, slot),
             SSID_ROTATION => ranks::take_the_front(b, uid, slot),
             _ => None,
@@ -50,7 +50,7 @@ pub(super) fn step(b: &mut FlatBattleState, uid: usize) -> Option<u8> {
 fn stands_back(b: &FlatBattleState, uid: usize) -> bool {
     let a = &b.actors[uid];
     let waits = a.has_skill_slot(SSID_FLESH_PULL) || a.has_skill_slot(SSID_DRUMS_OF_WAR) && b.actors[..b.n_actors].iter()
-        .any(|o| o.side == a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= barbarians::HEARING
+        .any(|o| o.side == a.side && o.alive_on_map() && b.map.tile_dist(a.tile, o.tile) <= crate::policy::incantations::DRUM_HEARING
             && zoc_count_at(b, o.tile, o.side) > 0);
     waits && zoc_count_at(b, a.tile, a.side) == 0
 }
