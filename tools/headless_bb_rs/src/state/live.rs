@@ -1715,6 +1715,7 @@ fn parse_live_public_value_inner(
             a.daze_turns = av.get("dazeT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
             if a.daze_turns > 0 { a.effects |= EFF_DAZED; }
             a.stagger_turns = av.get("stagT").and_then(|x| x.as_i64()).unwrap_or(0) as i8;
+            a.tier_last_next = a.stagger_turns > 0 && av["stagEndNext"].as_bool() == Some(true);
             if a.stagger_turns > 0 { a.effects |= EFF_STAGGERED; }
             a.max_foes = av.get("maxFoe").and_then(|x| x.as_i64()).unwrap_or(1).clamp(1, 6) as i8;
             a.no_zoc = av.get("noZoc").is_some();

@@ -1291,13 +1291,9 @@ pub fn start_new_round(b: &mut FlatBattleState) {
                 a.effects &= !EFF_CRUS_WARD;
             }
         }
-        let mut eff_i = a.effective_initiative();
-        if b.round <= 2 && (a.flags & FL_IS_ARMORED_UNHOLD) != 0 {
-            eff_i += 40.0;
-        }
-        if a.waited_last_round != 0 && (a.perks & PERK_RELENTLESS) == 0 {
-            eff_i *= 0.75;
-        }
+        let extra = if b.round <= 2 && (a.flags & FL_IS_ARMORED_UNHOLD) != 0 { 40.0 } else { 0.0 };
+        let eff_i = a.next_order(a.fat, false, extra);
+        a.tier_last_next = false;
         a.waited_last_round = 0;
         let tie = b.rng.next_f32() * 0.01;
         order[n] = (eff_i + tie, i as u16);

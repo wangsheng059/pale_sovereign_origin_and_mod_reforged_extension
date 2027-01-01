@@ -1372,8 +1372,8 @@ foreach (_k, _v in {
         if (hasRel && iHaveAdr)
             return 0;
         local myInit = 0.0;
-        try { myInit = _actor.getInitiative().tofloat(); } catch (e) { return 0; }
-        local myNextWait = myInit * _actor.getCurrentProperties().InitiativeAfterWaitMult;
+        try { myInit = _actor.getTurnOrderInitiative().tofloat(); } catch (e) { return 0; }
+        local myNextWait = (myInit * _actor.getCurrentProperties().InitiativeAfterWaitMult).tointeger();
         local myTile = _actor.getTile();
         local crossovers = 0;
         foreach (foe in _info.Enemies)
@@ -1393,9 +1393,7 @@ foreach (_k, _v in {
             if (!hasRel)
             {
                 local eInit = 0.0;
-                try { eInit = foe.getInitiative().tofloat(); } catch (e) { continue; }
-                if (foe.isWaitActionSpent())
-                    eInit *= foe.getCurrentProperties().InitiativeAfterWaitMult;
+                try { eInit = foe.getTurnOrderInitiative().tofloat(); } catch (e) { continue; }
                 if (myNextWait <= eInit && eInit < myInit)
                     ++crossovers;
             }
@@ -1842,9 +1840,9 @@ foreach (_k, _v in {
                 if (caster && !spell) continue;
                 if (!caster && !s.isRanged() && (d > reach + 3 || s.getActionPointCost() < 5)) continue;
                 local p = actor.getCurrentProperties();
-                local after = (actor.getInitiative() - s.getFatigueCost() * p.FatigueToInitiativeRate)
-                    * p.InitiativeAfterWaitMult + p.InitiativeForTurnOrderAdditional;
-                local ahead = after > foe.getInitiative() + foe.getCurrentProperties().InitiativeForTurnOrderAdditional;
+                local after = ((actor.getTurnOrderInitiative() - s.getFatigueCost() * p.FatigueToInitiativeRate)
+                    * p.InitiativeAfterWaitMult).tointeger();
+                local ahead = after > foe.getTurnOrderInitiative();
                 if (!caster && !s.isRanged() && !ahead) continue;
                 possible = true;
                 if (ahead) chain = true;
@@ -1894,12 +1892,15 @@ foreach (_k, _v in {
             if (tbRip.HasAnyoneLeftInPhase1 && tbRip.TotalAfterMe > 0 && !this.canKillActiveTargetNow(_actor, _info))
                 return { Reason = "wait_riposte_avoid", Score = 545.0, SuppressMove = true, SuppressAttack = true };
         }
-        // Never delay endgame cleanup, routing chases, CRUSHING/FAVORABLE mop-up, or urgent backline rescues/wounded retreats.
-        if (::Tactical.Entities.isEnemyRetreating() || _info.IsCrushing
-            || (_info.IsFavorable && _info.ActiveEnemies <= 4)
-            || (_info.ActiveEnemies <= 2 && !_info.HasUndiscovered && (::Time.getRound() >= 4 || _info.EngagedBrothers > 0 || this.battleState().MeleeJoined))
-            || ::Time.getRound() >= 10)
+        // Do not slow down retreating enemies or abandon an urgent rescue.
+        if (::Tactical.Entities.isEnemyRetreating())
             return null;
+        // An already-spent armored opponent can still be worth setting up.
+        // In cleanup only allow the strict, directly usable ally strike below.
+        local cleanup = _info.IsCrushing || (_info.IsFavorable && _info.ActiveEnemies <= 4)
+            || (_info.ActiveEnemies <= 2 && !_info.HasUndiscovered && (::Time.getRound() >= 4 || _info.EngagedBrothers > 0 || this.battleState().MeleeJoined))
+            || ::Time.getRound() >= 10;
+        if (cleanup && (!engagedStepWaitOk || caster)) return null;
         if (this.hasBacklineBreach(_info) || this.shouldWoundedRetreat(_actor, _info))
             return null;
         // Gen 70 (P6v3): Yield R1 tactical Wait while flat-ground retreat kite is active (matches Python execution order).
@@ -1928,7 +1929,7 @@ foreach (_k, _v in {
         local rnd = ::Time.getRound();
         if (caster || partial || (isRanged && rnd > 1))
             return this.waitForApproach(_actor, _info, tb, caster);
-        if (!inZoC && !isRanged && !isShield && rnd > 1 && cheapestMeleeW != null
+        if (!inZoC && !isRanged && !isShield && (rnd > 1 || tb.Phase1ShieldAllies == 0) && cheapestMeleeW != null
             && cheapestMeleeW.getActionPointCost() >= 5)
         {
             local timing = this.waitForApproach(_actor, _info, tb, false);
@@ -2035,7 +2036,7 @@ foreach (_k, _v in {
                             hasSynergyAlly = true;
                             break;
                         }
-                        if (dAF >= 2 && dAF <= 4)
+                        if (!cleanup && dAF >= 2 && dAF <= 4)
                         {
                             local hasOpenAdj = false;
                             for (local dd = 0; dd < 6; ++dd)
@@ -2060,7 +2061,7 @@ foreach (_k, _v in {
             }
         }
 
-        if (!tb.HasAnyoneLeftInPhase1) return null;
+        if (cleanup || !tb.HasAnyoneLeftInPhase1) return null;
         // --- Mode 4 (Gen 57): Safe `inZoC == 0` 2-Tile Polearm Stance-Expiry Wait ---
         // When an unengaged 2-tile Polearm (`!inZoC`) ONLY has `Shieldwall` / `Indomitable` targets within 1-turn reach,
         // at least one adjacent/2-tile target is pinned in allied ZoC and still in Phase 1 (`tb.Phase1Set`, so its stance expires before Phase 2!),
@@ -2190,7 +2191,7 @@ foreach (_k, _v in {
             local enemyDist2 = false;
             foreach (foe in _info.Enemies)
                 if (myTile.getDistanceTo(foe.getTile()) <= 2) { enemyDist2 = true; break; }
-            if (!enemyDist2 && (_info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE"))
+            if (!enemyDist2 && tb.Phase1ShieldAllies > 0 && (_info.OpeningPlan == null || _info.OpeningPlan.Mode == "NONE"))
                 return { Reason = "wait_tank_opener", Score = 510.0, SuppressMove = true, SuppressAttack = false };
         }
         // Gen 54.1 (`outnum_tank_sync`): When outnumbered (<= 70% enemy headcount, e.g. 9v20) on Round 2 Phase 1 before our human frontline engages,
@@ -2324,7 +2325,7 @@ foreach (_k, _v in {
                 && (tb.ShootersBeforeSlot <= 1 || _actor.getArmor(::Const.BodyPart.Body) >= 140);
             if (!isShield && (tb.Phase1MeleeUphill > 0 || (_info.NoEnemyRanged && tb.Phase1MeleeNear > 0) || is7APNoStepStrike))
             {
-                local crossCnt = (rnd >= 2) ? this.computeWaitCrossoverThreats(_actor, _info) : 0;
+                local crossCnt = this.computeWaitCrossoverThreats(_actor, _info);
                 local safeNextOrder = is7APNoStepStrike ? (crossCnt == 0) : ((crossCnt == 0) || (crossCnt == 1 && _actor.getHitpointsPct() >= 0.72));
                 local exposedToVolley = (_info.LightMeleeVolleyRush || tb.ShootersBeforeSlot >= 2)
                     && !this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8);

@@ -96,6 +96,12 @@ def assemble(path, *, reference=False):
 
 
 def wait_guards(changes, parts):
+    key = AUTO + "/planb_perks_serializer.nut"
+    anchor = 'local stgE = uSk.getSkillByID("effects.staggered");'
+    parts[key] = once(parts[key], anchor, anchor + r'''
+            if (stgE != null && "PaleLastRound" in stgE.m
+                && stgE.m.PaleLastRound > ::Tactical.TurnSequenceBar.getCurrentRound())
+                s += ",\"stagEndNext\":true";''')
     key = AUTO + "/private_modes.nut"
     parts[key] += "\n" + (HERE / "private_wait.nut").read_text("utf8")
     parts[key] = once(parts[key], '+a.getTile().ID+":"+a.getFatigue();',

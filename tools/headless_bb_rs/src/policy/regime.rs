@@ -1057,13 +1057,13 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         let mut fire_adr = a.berserk_spent != 0;
         if !fire_adr && a.ap <= 3 && a.tile >= 0 && (a.fat_max - a.fat).max(0) >= adr_fat + 18 {
             let a_lvl = b.map.levels[a.tile as usize];
-            let my_next_init = a.stat_initiative() + (a.fat.min(a.fat_rec.max(0)) as f32) * if (a.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+            let my_next_init = a.next_order(a.fat,false,0.0);
             for &fi in &foes {
                 let fe = &b.actors[fi];
                 if !fe.alive() || fe.tile < 0 || fe.morale == MORALE_FLEEING || fe.is_ranged() || b.map.tile_dist(a.tile, fe.tile) != 2 {
                     continue;
                 }
-                let foe_next_init = fe.stat_initiative() + (fe.fat.min(fe.fat_rec.max(0)) as f32) * if (fe.perks & PERK_RELENTLESS) != 0 { 0.5 } else { 1.0 };
+                let foe_next_init = fe.next_order(fe.fat,false,0.0);
                 if foe_next_init < my_next_init - 5.0 {
                     continue;
                 }

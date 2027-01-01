@@ -1236,6 +1236,17 @@ impl FlatActor {
         self.stat_initiative() + self.init_order + self.order_points()
     }
 
+    /// Live TurnOrderInitiative is integral. A controlled 185 + 40 became
+    /// 168 after waiting. Fatigue recovery occurs after the queue is built.
+    #[inline]
+    pub(crate) fn next_order(&self, fatigue: i16, wait: bool, extra: f32) -> f32 {
+        if self.tier_last_next && self.stagger_turns > 0 { return -100000.0; }
+        let value = self.initiative_at_fatigue(fatigue) + self.init_order + self.order_points() + extra;
+        if (wait || self.waited_last_round != 0 || self.wait_spent != 0) && self.perks & PERK_RELENTLESS == 0 {
+            (value * 0.75).trunc()
+        } else { value.trunc() }
+    }
+
     /// `InitiativeForTurnOrderAdditional` of the effects that come and go.
     pub fn order_points(&self) -> f32 {
         let mut v = 0.0f32;

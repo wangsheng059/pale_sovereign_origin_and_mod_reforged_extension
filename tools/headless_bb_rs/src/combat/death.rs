@@ -274,10 +274,13 @@ fn trigger_pale_death_burst(
 /// `S.applyTierStagger`: until the end of this round's turn, or of the next one for a target that already acts or has acted.
 pub(super) fn tier_stagger(b: &mut FlatBattleState, uid: usize) {
     let a = &mut b.actors[uid];
-    let turns = if a.turn_started != 0 || a.is_turn_done != 0 { 2 } else { 1 };
+    let deferred = a.turn_started != 0 || a.is_turn_done != 0 || a.wait_spent != 0;
+    let turns = if deferred { 2 } else { 1 };
     a.stagger_turns = a.stagger_turns.max(turns);
     a.effects |= EFF_STAGGERED;
-    b.push_back_tq(uid);
+    // applyTierStagger defers a started actor to the end of next round.
+    // A still-pending first activation moves to the back of this round only.
+    if deferred { a.tier_last_next = true; } else { b.push_back_tq(uid); }
 }
 
 /// Gen 88 (#31): Drain deferred Pale Death Burst queue in strict FIFO order (matches `+1 ms` `Time.scheduleEvent`).

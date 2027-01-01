@@ -64,6 +64,26 @@ fn wait_fifo_partial_ap_and_next_round_latch_survive_live_resume() {
 }
 
 #[test]
+fn waiting_discounts_order_additions_before_rounding_and_before_fatigue_recovery() {
+    let mut who = unit(1,0,4,6);
+    who["iniV"] = json!([185,1,1,0,40,70,1]);
+    let mut b = board(vec![who.clone(),arbalester()],vec![]);
+    let a = &mut b.actors[0];
+    assert_eq!(a.next_order(0,false,0.0),225.0);
+    assert_eq!(a.next_order(0,true,0.0),168.0);
+    assert_eq!(a.next_order(16,true,0.0),156.0);
+    a.perks |= PERK_RELENTLESS;
+    assert_eq!(a.next_order(0,true,0.0),225.0);
+    who["stagT"] = json!(2);
+    who["stagEndNext"] = json!(true);
+    let mut pushed = board(vec![who,arbalester()],vec![]);
+    assert_eq!(pushed.actors[0].next_order(0,true,0.0),-100000.0);
+    start_new_round(&mut pushed);
+    assert_eq!(pushed.pop_tq(),Some(1));
+    assert!(!pushed.actors[0].tier_last_next);
+}
+
+#[test]
 fn dead_or_completed_slots_do_not_count_and_second_wind_works_last() {
     let mut b = board(vec![unit(1, 0, 4, 7), arbalester(), unit(3,0,8,7)], vec![]);
     b.actors[1].is_turn_done = 1;

@@ -266,6 +266,7 @@ pub struct FlatActor {
     #[cfg(feature = "decision-trace")]
     pub wait_trace: super::super::search::WaitTrace,
     pub waited_last_round: u8,
+    pub tier_last_next: bool,
     pub decisive_stacks: u8,
     pub is_turn_done: u8,
     pub berserk_spent: u8,
@@ -865,6 +866,7 @@ impl Default for FlatActor {
             #[cfg(feature = "decision-trace")]
             wait_trace: Default::default(),
             waited_last_round: 0,
+            tier_last_next: false,
             decisive_stacks: 0,
             is_turn_done: 0,
             berserk_spent: 0,

@@ -71,6 +71,8 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             T.givePerk(heavy, "scripts/skills/perks/perk_rf_second_wind");
             heavy.setActionPoints(1);
             heavy.setFatigue(19);
+            heavy.getBaseProperties().InitiativeForTurnOrderAdditional += 40;
+            heavy.getSkills().update();
             bar.m.CurrentEntities.clear();
             bar.m.CurrentEntities.push(heavy);
             c.ok(pf.canMeaningfullyWait(heavy), "last slot can use Second Wind");
@@ -78,6 +80,9 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             heavy.wait();
             c.eq(heavy.getActionPoints(),4,"Wait restores AP to four");
             c.eq(heavy.getFatigue(),19,"Wait does not refresh fatigue");
+            c.eq(heavy.getTurnOrderInitiative(), ((heavy.getInitiative()
+                + heavy.getCurrentProperties().InitiativeForTurnOrderAdditional) * 0.75).tointeger(),
+                "Wait applies to the complete order value");
             c.eq(decisive.m.Stacks,0,"Wait consumes Decisive");
             c.ok(heavy.isWaitActionSpent() && !pf.canMeaningfullyWait(heavy), "no double wait");
             T.givePerk(friend,"scripts/skills/perks/perk_relentless");
