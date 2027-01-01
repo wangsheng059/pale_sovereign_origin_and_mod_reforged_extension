@@ -61,7 +61,7 @@ def starting_counts(row):
         return 5,5,3
     if row["party"] in ("tempo","coop","perks"):
         return (2 if row["formation"] in ("pair","shred","surround","no_fangs","fangs") else 1),1,0
-    if row["party"] == "windows":
+    if row["party"] in ("windows","wind"):
         n = 4 if row["formation"].startswith("reach_") else 1
         return n,n,0
     return None
