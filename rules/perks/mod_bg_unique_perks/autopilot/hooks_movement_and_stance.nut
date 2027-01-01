@@ -581,6 +581,11 @@ local F = A.Frontline;
             return true;
         }
         local done = __original(_entity);
+        if (done && this.m.Score > 0 && F.skipIdleEngageWait(_entity,this))
+        {
+            this.m.Score = 0;
+            return true;
+        }
         if (done && this.m.Score > 0 && ::Autopilot.isUnderAIControl(_entity) && ::Autopilot.conf("bgpSmartFrontline")
             && this.m.TargetTile != null && !this.m.IsWaitingBeforeMove)
         {
@@ -1609,6 +1614,11 @@ local F = A.Frontline;
         }
         local erSk = null;
         try { erSk = this.m.Skill; } catch (eErSk) { erSk = null; }
+        if (done && this.m.Score > 0 && F.skipIdleEngageWait(_entity,this))
+        {
+            this.m.Score = 0;
+            return true;
+        }
         if (done && this.m.Score > 0 && (F.shouldSuppressEngageRanged(_entity, this.getAgent(), this.m.TargetTile, erSk)))
         {
             this.m.TargetTile = null;

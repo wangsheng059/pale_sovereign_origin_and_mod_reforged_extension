@@ -1866,6 +1866,87 @@ foreach (_k, _v in {
             Score = 510.0, SuppressMove = true, SuppressAttack = false };
     },
 
+    // A one-AP unit can still gain a real action, even at the back of the
+    // queue. Never block cheap movement, an active skill or pending help.
+    function idleOnePointWait( actor )
+    {
+        if (actor.getActionPoints() != 1 || actor.isWaitActionSpent()
+            || actor.getSkills().hasSkill("perk.rf_second_wind")) return false;
+        local here = actor.getTile(), prices = actor.getActionPointCosts();
+        for (local d=0; d<6; ++d)
+        {
+            if (!here.hasNextTile(d)) continue;
+            local tile = here.getNextTile(d);
+            // An occupied tile may clear before the second phase.
+            if (prices[tile.Type] <= 1) return false;
+        }
+        foreach (skill in actor.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+            if (!skill.isHidden() && skill.getActionPointCost() <= 1 && skill.isUsable() && skill.isAffordable())
+                return false;
+        if (!actor.getFlags().has("undead")) return true;
+        local queue = ::Tactical.TurnSequenceBar.m.CurrentEntities;
+        if (queue == null || queue.len() == 0) return false;
+        foreach (ally in queue)
+        {
+            if (ally == null || ::MSU.isNull(ally) || !ally.isAlive() || ally.isDying() || !ally.isPlacedOnMap()
+                || ally.getID() == actor.getID() || !ally.isAlliedWith(actor) || ally.isTurnDone()
+                || ally.getCurrentProperties().IsStunned || ally.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+            foreach (id in ["actives.possess_undead","actives.bgp_necro_infusion"])
+            {
+                if (id == "actives.bgp_necro_infusion" && actor.getSkills().hasSkill("effects.bgp_necro_infusion")) continue;
+                if (id == "actives.possess_undead" && (actor.getSkills().hasSkill("effects.possessed_undead")
+                    || ally.getSkills().hasSkill("effects.possessing_undead"))) continue;
+                local skill = ally.getSkills().getSkillByID(id);
+                if (skill != null && !skill.isHidden() && skill.getActionPointCost() <= ally.getActionPoints()
+                    && here.getDistanceTo(ally.getTile()) <= skill.getMaxRange()) return false;
+            }
+        }
+        return true;
+    },
+
+    // Native engage behaviors have their own waiting path. Do not suppress
+    // a movement score, a private order, a player command or an enemy turn.
+    function skipIdleEngageWait( actor, behavior )
+    {
+        if (actor.getActionPoints() != 1) return false;
+        if (actor.getFaction() == ::Const.Faction.Player)
+        {
+            if (!::Autopilot.isUnderAIControl(actor)) return false;
+        }
+        else if (actor.getFaction() != ::Const.Faction.PlayerAnimals || actor.isPlayerControlled()) return false;
+        if (!::Autopilot.conf("bgpSmartFrontline")) return false;
+        local waiting = false;
+        try { waiting = behavior.m.IsWaitingBeforeMove; } catch (e) { return false; }
+        return waiting && this.idleOnePointWait(actor);
+    },
+
+    function waitForSecondWindStrike( actor, info )
+    {
+        local ap = actor.getActionPoints(), cap = ::Math.min(4, actor.getActionPointsMax());
+        if (ap >= cap || actor.isWaitActionSpent() || !actor.getSkills().hasSkill("perk.rf_second_wind"))
+            return null;
+        local queue = ::Tactical.TurnSequenceBar.m.CurrentEntities;
+        if (queue == null || queue.len() == 0) return null;
+        foreach (u in queue)
+            if (u != null && !::MSU.isNull(u) && u.isAlive() && !u.isDying() && u.isPlacedOnMap()
+                && u.getID() != actor.getID() && !u.isTurnDone()
+                && (u.isAlliedWith(actor) || (!u.isHiddenToPlayer() && u.getTile().IsVisibleForPlayer))) return null;
+        local skill = this.cheapestMeleeSkill(actor,true);
+        if (skill == null || skill.getActionPointCost() <= ap || skill.getActionPointCost() > cap
+            || skill.getFatigueCost() > actor.getFatigueMax() - actor.getFatigue()) return null;
+        local here = actor.getTile();
+        foreach (foe in info.Enemies)
+        {
+            if (!foe.isAlive() || foe.isDying() || !foe.isPlacedOnMap() || foe.isHiddenToPlayer()
+                || !foe.getTile().IsVisibleForPlayer || !this.sameMeleeLayer(actor,foe)) continue;
+            local tile = foe.getTile(), dist = here.getDistanceTo(tile);
+            if (dist < skill.getMinRange() || dist > skill.getMaxRange()
+                || (dist == 1 && foe.getSkills().hasSkill("effects.riposte")) || !skill.isUsableOn(tile,here)) continue;
+            return { Reason="wait_second_wind_strike", Score=545.0, SuppressMove=true, SuppressAttack=false };
+        }
+        return null;
+    },
+
     function evaluateTacticalWait( _actor, _info, _agent )
     {
         if (_actor == null || _info == null || _info.Enemies.len() == 0)
@@ -1874,6 +1955,12 @@ foreach (_k, _v in {
             return null;
         if (!this.canMeaningfullyWait(_actor) || this.losesWaitWindow(_actor))
             return null;
+        if (_actor.getActionPoints() < 4 && !_actor.getCurrentProperties().IsStunned
+            && _actor.getMoraleState() != ::Const.MoraleState.Fleeing)
+        {
+            local extraStrike = this.waitForSecondWindStrike(_actor,_info);
+            if (extraStrike != null) return extraStrike;
+        }
         local caster = this.isCasterRole(_actor);
         // Gen 65 (`OpeningSlotMatch`): Ranged shooters who just climbed a 1-step opening high-ground perch on Round 1
         // while keeping full shooting AP MAY still Wait in Phase 1 for charging enemies to close distance!
