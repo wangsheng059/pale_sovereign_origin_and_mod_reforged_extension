@@ -1,6 +1,15 @@
     // Test-only event stream. Measure the actual turn bar separately from AI intent.
     local waitNext = 0, waitCast = {};
     local tacticalReasons = {};
+    if ("skipIdleEngageWait" in PF) {
+        local idleCheck = PF.skipIdleEngageWait;
+        PF.skipIdleEngageWait = function(actor,behavior) {
+            local drop = idleCheck.call(this,actor,behavior);
+            if (drop && bench.Active && actor.getID() in bench.Units)
+                ::logInfo("[PrivatePB] skippedIdle " + ::Time.getRound() + " " + actor.getID() + " " + behavior.ClassName);
+            return drop;
+        };
+    }
     if ("evaluateTacticalWait" in PF) {
         local original = PF.evaluateTacticalWait;
         PF.evaluateTacticalWait = function(actor, info, agent) {
@@ -107,6 +116,27 @@
                 }
                 ::logInfo("[PrivatePB] waitSource " + ::Time.getRound() + " " + _entity.getID()
                     + " " + _entity.getActionPoints() + " " + ::Const.Movement.AutoEndTurnBelowAP + path);
+                if (_entity.getActionPoints() == 1) {
+                    local agent = _entity.getAIAgent();
+                    local state = "" + _entity.getFaction() + "/" + _entity.isPlayerControlled()
+                        + "/" + ::Autopilot.isUnderAIControl(_entity);
+                    foreach (id in [::Const.AI.Behavior.ID.EngageMelee,::Const.AI.Behavior.ID.EngageRanged]) {
+                        local behavior = agent.getBehavior(id);
+                        if (behavior == null) continue;
+                        local pre = null, post = null;
+                        try { pre = behavior.m.IsWaitingBeforeMove; } catch (e) {}
+                        try { post = behavior.m.IsWaitingAfterMove; } catch (e) {}
+                        state += " " + behavior.ClassName + "/" + pre + "/" + post;
+                    }
+                    local costs = _entity.getActionPointCosts(), here = _entity.getTile();
+                    for (local d=0; d<6; ++d)
+                        if (here.hasNextTile(d)) state += " " + costs[here.getNextTile(d).Type];
+                    foreach (sk in _entity.getSkills().getAllSkillsOfType(::Const.SkillType.Active))
+                        if (!sk.isHidden() && sk.getActionPointCost() <= 1 && sk.isUsable() && sk.isAffordable())
+                            state += " " + sk.getID();
+                    if ("idleOnePointWait" in PF) state += " idle=" + PF.idleOnePointWait(_entity);
+                    ::logInfo("[PrivatePB] lowWait " + ::Time.getRound() + " " + _entity.getID() + " " + state);
+                }
             }
             local seq = "";
             foreach (u in this.m.CurrentEntities)
