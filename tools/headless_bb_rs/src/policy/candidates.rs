@@ -151,11 +151,14 @@ fn push_top_tiles(
     push_top_tiles_slot(alts, items, cap, kind, -1, base_prio, step_drop);
 }
 
-fn finish_candidates(
+fn finish_candidates<const EXISTS: bool>(
     mut out: Vec<CandidateAction>,
     mut alts: Vec<CandidateAction>,
     max_k: usize,
 ) -> Vec<CandidateAction> {
+    if EXISTS {
+        return alts;
+    }
     alts.sort_by(|x, y| {
         y.prio_q
             .cmp(&x.prio_q)
@@ -220,22 +223,32 @@ pub(super) fn is_overwhelming_endgame_mopup(
 /// Generate up to `max_k` strictly Reforged-0.9.3-legal atomic candidates at a decision node.
 /// Gen 79 Phase 1: supports `K <= 32` root multi-target / multi-tile competition AND `K = 6` diverse internal nodes.
 pub fn generate_candidates_rs(b: &FlatBattleState, uid: usize, max_k: usize) -> Vec<CandidateAction> {
-    generate_candidates_inner(b, uid, max_k, max_k > 6)
+    generate_candidates_inner::<false>(b, uid, max_k, max_k > 6)
 }
 
 /// Gen 88 Round 5.2 (4-Table Alignment): Generate all wide-enumerated candidates BEFORE `max_k` truncation (`Table 2`).
 pub fn generate_candidates_unpruned_rs(b: &FlatBattleState, uid: usize) -> Vec<CandidateAction> {
-    generate_candidates_inner(b, uid, usize::MAX, true)
+    generate_candidates_inner::<false>(b, uid, usize::MAX, true)
 }
 
-fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_wide_enum: bool) -> Vec<CandidateAction> {
-    let mut out = Vec::with_capacity(max_k.min(64).max(4));
+/// Exact existence check for a fork in the narrow policy. Never use the
+/// result as a ranked candidate list. The real expansion still requests
+/// its own width, including the wide rules when applicable.
+pub fn has_turn_choice(b: &FlatBattleState, uid: usize) -> bool {
+    !generate_candidates_inner::<true>(b, uid, 2, false).is_empty()
+}
+
+// EXISTS skips the base entry and may return as soon as any alternative
+// exists. Candidate generators can deduplicate or replace actions, never
+// delete the last alternative without offering a replacement.
+fn generate_candidates_inner<const EXISTS: bool>(b: &FlatBattleState, uid: usize, max_k: usize, is_wide_enum: bool) -> Vec<CandidateAction> {
+    let mut out = if EXISTS { Vec::new() } else { Vec::with_capacity(max_k.min(64).max(4)) };
     if uid >= b.actors.len() || uid >= b.n_actors {
-        out.push(CandidateAction::new(0, -1, -1, 1000));
+        if !EXISTS { out.push(CandidateAction::new(0, -1, -1, 1000)); }
         return out;
     }
     let a = b.actors[uid];
-    out.push(CandidateAction::new(0, a.tile, -1, 1000));
+    if !EXISTS { out.push(CandidateAction::new(0, a.tile, -1, 1000)); }
     if !a.alive() || a.tile < 0 || a.ap_max==0 {
         return out;
     }
@@ -245,7 +258,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     }
     let side = a.side;
     let my_zoc = crate::hex::actor_zoc_count_at(b,uid,a.tile);
-    let mut alts = Vec::with_capacity(28);
+    let mut alts = Vec::with_capacity(if EXISTS { 4 } else { 28 });
 
     // Collect living visible enemies once
     let mut foes = [0usize; MAX_ACTORS];
@@ -273,17 +286,21 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
     if a.spare.known && super::cavalry::switch_cost(b,uid).is_some() {
         alts.push(CandidateAction::new(QH_SWAP_KIND, QH_SUB_LANCE, -1, 95));
     }
+    if EXISTS && !alts.is_empty() { return alts; }
     if a.disarm_turns > 0 {
         super::assault::fists(b, uid, &foes[..nf], &mut alts);
     }
     if b.live_tame.is_some() {
         super::taming::candidates(b, uid, &foes[..nf], &mut alts, max_k == usize::MAX);
     }
+    if EXISTS && !alts.is_empty() { return alts; }
     if a.front.has_actions { super::frontier_skills::candidates(b, uid, &mut alts); }
+    if EXISTS && !alts.is_empty() { return alts; }
     if a.skills & (SK_SHAMAN_ROOT | SK_INSECTS | SK_GOBLIN_WHIP | SK_RAISE_UNDEAD) != 0
         || a.has_skill_slot(SSID_HORROR) || a.has_skill_slot(SSID_MIASMA) || a.has_skill_slot(SSID_DRUMS_OF_WAR) {
         super::incantations::candidates(b,uid,&mut alts);
     }
+    if EXISTS && !alts.is_empty() { return alts; }
     if a.mount.riding || a.is_flyer() {
         super::rider_actions::candidates(b,uid,&foes[..nf],&mut alts);
         super::innate::candidates(b,uid,&mut alts);
@@ -292,8 +309,9 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         && !a.is_stunned() && !a.is_sleeping() && !a.is_swallowed() {
         super::assault::candidates(b,uid,&foes[..nf],&mut alts);
     }
+    if EXISTS && !alts.is_empty() { return alts; }
     if nf == 0 {
-        return finish_candidates(out,alts,max_k);
+        return finish_candidates::<EXISTS>(out,alts,max_k);
     }
     let all_flee_unreach = n_active_foes == 0
         && foes[..nf].iter().all(|&fi| is_unreachable_fleeing_foe(b, uid, fi));
@@ -330,6 +348,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
             push_cand_dedup(&mut alts, CandidateAction::new(GRANT_NIGHT_VISION_KIND, tile, -1, 99));
         }
     }
+    if EXISTS && !alts.is_empty() { return alts; }
     // === A. Pale Sovereign Mentor Atomic Spell Forks (Kinds 24..31, Multi-Target/Multi-Tile!) ===
     if a.is_pale_mentor() {
         mentor::add_mentor_actions(b, uid, &foes[..nf], my_zoc, &mut alts, is_wide_enum);
@@ -391,7 +410,7 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
             }
             utility::add_wait_and_stances(&ctx_m, &mut alts, min_foe_d_m);
         }
-        return finish_candidates(out, alts, max_k);
+        return finish_candidates::<EXISTS>(out, alts, max_k);
     }
 
     // === A2. V1.8.0 Unrooted Ghost Active Skills (`49..52`: Nether Step, Banshee Wail, Horrific Wail, Ghost Touch) ===
@@ -548,10 +567,14 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         is_wide_enum,
         is_unpruned_audit: max_k == usize::MAX,
     };
+    if EXISTS && !alts.is_empty() { return alts; }
     let sw_ap_c = control::add_defensive_actions(&ctx, &mut alts);
+    if EXISTS && !alts.is_empty() { return alts; }
     control::add_control_actions(&ctx, &mut alts);
     attacks::add_special_attacks(&ctx, &mut alts);
+    if EXISTS && !alts.is_empty() { return alts; }
     utility::add_rescues(&ctx, &mut alts);
+    if EXISTS && !alts.is_empty() { return alts; }
     // 7. Widened Tactical Wait (`kind = 1`: engaged melee waiting for ally armor-shred/kill/surround, or ranged/thrower/handgonner waiting for sweet-spot/clustering!)
     let mut min_foe_d = 99i32;
     for &fi in &foes[..nf] {
@@ -560,14 +583,17 @@ fn generate_candidates_inner(b: &FlatBattleState, uid: usize, max_k: usize, is_w
         }
     }
     utility::add_wait_and_stances(&ctx, &mut alts, min_foe_d);
+    if EXISTS && !alts.is_empty() { return alts; }
     // 8. Multi-Target Primary Focus-Fire Competition (Top-3 melee / Top-4 ranged with guaranteed 2H & ranged HVT seats!)
     let pri = AttackProfile::primary_of(&a);
     let arm_breaker_c = is_armor_breaker_melee(&a);
     let has_ranged_shot_now = attacks::add_weapon_attacks(&ctx, &mut alts, pri, arm_breaker_c);
+    if EXISTS && !alts.is_empty() { return alts; }
     support::add_support_and_items(&ctx, &mut alts);
     support::add_uc_actions(&ctx, &mut alts);
+    if EXISTS && !alts.is_empty() { return alts; }
     movement::add_movement_actions(&ctx, &mut alts, pri, arm_breaker_c, has_ranged_shot_now, sw_ap_c, min_foe_d);
-    finish_candidates(out, alts, max_k)
+    finish_candidates::<EXISTS>(out, alts, max_k)
 }
 
 /// Gen 79 Phase 2: Generate authentic offensive / lethal / CC counter-actions for an Enemy HVT Min node!

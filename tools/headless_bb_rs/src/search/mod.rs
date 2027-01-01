@@ -8,6 +8,7 @@ mod compact;
 mod config;
 mod doctrine_router;
 mod g92_head;
+mod profile;
 mod tree;
 
 pub use afterstate::*;

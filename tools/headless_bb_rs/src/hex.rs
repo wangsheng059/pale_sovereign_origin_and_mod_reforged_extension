@@ -392,6 +392,13 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
     // Step cost depends only on the actor, terrain key and whether the step changes height.
     // Keep the full key in each slot so collisions only cause recomputation.
     let mut costs = [(u16::MAX, 0i16, 0i16); 32];
+    // Only mammoths have a destination-dependent modifier in front_step_cost.
+    // Other actors share a full cost per terrain and elevation-change key.
+    let local_snow = if a.mount.riding {
+        a.mount.family == crate::state::MountFamily::Mammoth
+    } else {
+        a.front.has(crate::state::frontier::MAMMOTH)
+    };
     let weighted = !a_air && a.side == 0 && a.uses_fatigue() && a.perks & crate::state::PERK_PATHFINDER != 0;
     out.best_ap[start] = 0;
     out.best_fat[start] = 0;
@@ -464,13 +471,14 @@ fn reachable_with_queue(b: &FlatBattleState, uid: usize, max_ap: i16, q: &mut Ve
                 let key = (u16::from(terrain) << 1) | u16::from(dl != 0);
                 let entry = &mut costs[key as usize & 31];
                 if entry.0 != key {
-                    let (ap, fat) = a.step_ap_fat(terrain, dl);
+                    let base = a.step_ap_fat(terrain, dl);
+                    let (ap, fat) = if local_snow { base } else { b.front_step_cost(a, a.tile, nb, base) };
                     *entry = (key, ap, fat);
                 }
                 // The navigator quotes one movement command from the actor's
                 // current properties. Mud crossed en route is not a new order.
                 // Terrain and snow still use the destination of each edge.
-                b.front_step_cost(a,a.tile,nb,(entry.1,entry.2))
+                if local_snow { b.front_step_cost(a, a.tile, nb, (entry.1, entry.2)) } else { (entry.1, entry.2) }
             };
             let nap = u_ap + step_ap;
             let nfat = u_fat + step_fat;

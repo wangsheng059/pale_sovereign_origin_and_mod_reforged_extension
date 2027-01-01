@@ -565,8 +565,10 @@ impl RangedPinThreatMap {
                 continue;
             }
             let rg_e = compute_reachable(b, fi, move_ap);
-            let mut seen = [false; MAX_TILES];
-            let mark_adj = |src: i16, seen_arr: &mut [bool; MAX_TILES]| {
+            // Each foe contributes at most once to any destination, even
+            // when several steps or charge lanes reach the same hex.
+            let mut seen = [0u64; MAX_TILES.div_ceil(64)];
+            let mark_adj = |src: i16, seen_arr: &mut [u64; MAX_TILES.div_ceil(64)]| {
                 if src < 0 || (src as usize) >= b.map.n_tiles {
                     return;
                 }
@@ -575,7 +577,8 @@ impl RangedPinThreatMap {
                 for d in 0..6 {
                     let nb = b.map.neighbors[su][d];
                     if nb >= 0 && (nb as usize) < b.map.n_tiles && (b.map.levels[nb as usize] - s_lvl).abs() <= 1 {
-                        seen_arr[nb as usize] = true;
+                        let i = nb as usize;
+                        seen_arr[i >> 6] |= 1u64 << (i & 63);
                     }
                 }
             };
@@ -623,13 +626,12 @@ impl RangedPinThreatMap {
                     }
                 }
             }
-            for t_idx in 0..b.map.n_tiles {
-                if seen[t_idx] {
-                    if e.is_turn_done == 0 {
-                        out.unacted_pin[t_idx] = out.unacted_pin[t_idx].saturating_add(1);
-                    } else {
-                        out.acted_pin[t_idx] = out.acted_pin[t_idx].saturating_add(1);
-                    }
+            let counts = if e.is_turn_done == 0 { &mut out.unacted_pin } else { &mut out.acted_pin };
+            for (word, mut bits) in seen.into_iter().enumerate() {
+                while bits != 0 {
+                    let tile = (word << 6) + bits.trailing_zeros() as usize;
+                    counts[tile] = counts[tile].saturating_add(1);
+                    bits &= bits - 1;
                 }
             }
         }

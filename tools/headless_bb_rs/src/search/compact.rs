@@ -839,27 +839,95 @@ pub fn compute_afterstate_rs(
     expected_afterstate: bool,
 ) -> FlatBattleState {
     let mut s = base.fast_clone(det_seed);
+    apply_afterstate(&mut s, root_uid, cand, fallback_regime, det_seed, mode_macro, expected_afterstate);
+    s
+}
+
+/// The owned and scratch paths must run the exact same action, including
+/// RNG synchronization, reactions, payment and the remainder of the turn.
+fn apply_afterstate(
+    s: &mut FlatBattleState, root_uid: usize, cand: &CandidateAction, fallback_regime: u8,
+    det_seed: u64, mode_macro: bool, expected_afterstate: bool,
+) {
     s.expected_afterstate_mode = expected_afterstate;
     if mode_macro {
         let rg = cand.kind.saturating_sub(20).min(3);
         let target_r = s.round.saturating_add(1);
-        let _ = playout_battle(&mut s, rg, REGIME_DEFAULT, target_r, det_seed);
+        let _ = playout_battle(s, rg, REGIME_DEFAULT, target_r, det_seed);
         s.expected_afterstate_mode = false;
-        return s;
+        return;
     }
     if root_uid < s.n_actors && s.actors[root_uid].alive() {
         let act_rg = if s.actors[root_uid].side == 0 { fallback_regime } else { REGIME_DEFAULT };
-        sync_actor_rng(&mut s, det_seed, root_uid);
-        let res = execute_candidate_rs(&mut s, root_uid, cand, act_rg);
+        sync_actor_rng(s, det_seed, root_uid);
+        let res = execute_candidate_rs(s, root_uid, cand, act_rg);
         if res == 2 {
-            wait_actor_turn(&mut s, root_uid);
+            wait_actor_turn(s, root_uid);
         } else if res == 0 {
             s.actors[root_uid].is_turn_done = 1;
-            on_actor_turn_end(&mut s, root_uid);
+            on_actor_turn_end(s, root_uid);
         } else {
-            finish_popped_actor_turn(&mut s, root_uid, act_rg, det_seed);
+            finish_popped_actor_turn(s, root_uid, act_rg, det_seed);
         }
     }
     s.expected_afterstate_mode = false;
-    s
+}
+
+/// The result cannot borrow the workspace. Taking the slot out first also
+/// makes a nested evaluation safe if a parallel task runs on this worker.
+pub(super) fn with_afterstate<T>(
+    base: &FlatBattleState, root_uid: usize, cand: &CandidateAction, fallback_regime: u8,
+    det_seed: u64, mode_macro: bool, expected_afterstate: bool, visit: impl FnOnce(&FlatBattleState) -> T,
+) -> T {
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<Option<Box<FlatBattleState>>> = const { std::cell::RefCell::new(None) };
+    }
+    let mut state = if let Some(mut old) = SCRATCH.with(|slot| slot.take()) {
+        old.reset_from_belief(base, det_seed);
+        old
+    } else {
+        Box::new(base.fast_clone(det_seed))
+    };
+    apply_afterstate(&mut state, root_uid, cand, fallback_regime, det_seed, mode_macro, expected_afterstate);
+    let result = visit(&state);
+    SCRATCH.with(|slot| slot.replace(Some(state)));
+    result
+
+}
+
+#[cfg(test)]
+#[test]
+fn reused_priors_match_owned_projections_across_rosters_and_random_draws() {
+    use crate::policy::{generate_candidates_rs, has_turn_choice, REGIME_DEFAULT};
+    use crate::search::write_compact_state_bytes;
+    let signature = |s: &FlatBattleState| {
+        let mut bytes = Vec::new();
+        write_compact_state_bytes(&extract_compact_board(s), &mut bytes);
+        let units: Vec<_> = s.actors[..s.n_actors].iter()
+            .map(|a| (a.hp, a.body_arm, a.tile, a.ap, a.fat, a.mount.dur, a.mount.pending_charge, a.prior_used_skill))
+            .collect();
+        (bytes, units, s.rng.state, s.skill_exec_seq, s.n_actors, s.graves.infected.clone(), s.miasma.clone())
+    };
+    for (i, seed) in [67123, 77123, 1904, 67123].into_iter().enumerate() {
+        let mut b = crate::procgen::generate_procedural_battle(seed, 1, 0, 1);
+        if i == 1 {
+            b.graves.infected.push((6, 7, 8));
+            b.miasma.push((9, 3, 1));
+            b.actors[0].prior_used_skill = true;
+        }
+        for uid in 0..b.n_actors {
+            assert_eq!(has_turn_choice(&b, uid), generate_candidates_rs(&b, uid, 2).len() >= 2);
+        }
+        for c in generate_candidates_rs(&b, 0, 8) {
+            for expected in [true, false] {
+                let full = compute_afterstate_rs(&b, 0, &c, REGIME_DEFAULT, seed, false, expected);
+                with_afterstate(&b, 0, &c, REGIME_DEFAULT, seed, false, expected, |s| {
+                    assert!(signature(&full) == signature(s));
+                    assert!(s.occ_actor == full.occ_actor && s.corpse_tile == full.corpse_tile);
+                    assert!(s.corpse_armor_parts == full.corpse_armor_parts);
+                    assert!(!s.expected_afterstate_mode);
+                });
+            }
+        }
+    }
 }

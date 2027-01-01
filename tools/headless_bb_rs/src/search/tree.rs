@@ -541,13 +541,16 @@ fn step_and_advance_to_next_decision(
         None
     };
     let ebc_ref = ebc_snap.as_ref().map(|(m, t, p)| (m.as_ref(), *t, *p));
+    use super::profile::{stop, Stop};
     let mut actors_stepped = 0usize;
     while actors_stepped < 36 {
         if (t0.elapsed().as_millis() as u64) >= wall_cap_ms {
+            stop(Stop::Deadline, actors_stepped);
             return None;
         }
         let (ended, _) = is_battle_over(b);
         if ended || b.round > tree_max_round {
+            stop(if ended { Stop::Battle } else { Stop::Round }, actors_stepped);
             return None;
         }
         if b.tq_head >= b.tq_tail {
@@ -573,13 +576,14 @@ fn step_and_advance_to_next_decision(
             }
         }
         if b.actors[nu].side == 0 && !b.is_ai_ally(nu) && (b.actors[nu].ap >= 4 || b.actors[nu].can_second_wind_wait()) {
-            let cc = generate_candidates_rs(b, nu, 2);
-            if cc.len() >= 2 {
+            if has_turn_choice(b, nu) {
+                stop(Stop::Player, actors_stepped);
                 return Some((nu, false));
             }
         } else if enable_enemy_min_nodes && b.actors[nu].side == 1 && b.actors[nu].ap >= 4 && is_enemy_min_hvt_in_state(b, nu) {
             let cc = generate_enemy_min_cands_rs(b, nu, 2);
             if cc.len() >= 2 {
+                stop(Stop::Enemy, actors_stepped);
                 return Some((nu, true));
             }
         }
@@ -587,6 +591,7 @@ fn step_and_advance_to_next_decision(
         let rg = if !b.has_own_ai(nu) { fallback_regime } else { enemy_regime };
         finish_popped_actor_turn_with_ebc(b, nu, rg, sync_seed, ebc_ref);
     }
+    stop(Stop::ActorLimit, actors_stepped);
     None
 }
 
@@ -772,6 +777,7 @@ pub fn planb_profile_record_decision(total_ns: u64, root_prior_ns: u64) {
 }
 
 pub fn planb_profile_reset() {
+    super::profile::reset();
     use std::sync::atomic::Ordering::Relaxed;
     for counter in PROF_WAVES.iter().chain(&PROF_SLOW_NS) {
         counter.store(0, Relaxed);
@@ -808,6 +814,7 @@ pub fn planb_profile_summary_json() -> String {
     let roll_tot = short_r + long_r;
     serde_json::json!({
         "calls": PROF_CALLS.load(Relaxed),
+        "detail": super::profile::summary(),
         "eff_leaf_mode": PROF_EFF_LEAF_MODE.load(Relaxed),
         "avg_total_ms": (tot / calls * 100.0).round() / 100.0,
         "pct_root_prior_gpu": (root_p / tot * 1000.0).round() / 10.0,
@@ -2519,6 +2526,7 @@ pub fn ismcts_search(
     };
 
     // Zero-copy public-observation root view shared across candidate generation, root NN priors, and search!
+    let root_timer = super::profile::start();
     let root_view = PublicBoardView::from_state(state);
     let eff_k = effective_max_cands(state);
     let cands: Vec<CandidateAction> = if mode_macro {
@@ -2532,6 +2540,7 @@ pub fn ismcts_search(
         let c_state = root_view.as_public_state_for_cands();
         generate_candidates_rs(c_state.as_ref(), root_uid, eff_k)
     };
+    super::profile::record(super::profile::Phase::RootCandidates, root_timer, cands.len());
     let k = cands.len().max(1);
     if k <= 1 {
         return ISMCTSResult {

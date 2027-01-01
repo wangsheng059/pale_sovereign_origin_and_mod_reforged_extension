@@ -2890,6 +2890,7 @@ pub fn eval_afterstate_single_node_with_view(
     mode_macro: bool,
     temperature: f32,
 ) -> Result<(Vec<f32>, Vec<f32>, f32, Vec<f32>, Vec<f32>, Vec<CandidateAction>, usize), String> {
+    let input_timer = super::profile::start();
     let (raw_cands, cand_feats, n_valid) = extract_public_cands_meta_view(view, root_uid, cands_override, mode_macro);
     let k = n_valid.min(MAX_NN_CANDS);
     let cands = raw_cands[..k].to_vec();
@@ -2906,11 +2907,12 @@ pub fn eval_afterstate_single_node_with_view(
     let posts: Vec<CompactBoardState> = cands
         .par_iter()
         .map(|c| {
-            let sp = compute_afterstate_rs(base_ref, root_uid, c, fallback_regime, det_seed, mode_macro, use_exp_afterstate);
-            extract_compact_board_cached(&sp, Some(&pre_los_cache)).0
+            super::compact::with_afterstate(base_ref, root_uid, c, fallback_regime, det_seed, mode_macro, use_exp_afterstate,
+                |sp| extract_compact_board_cached(sp, Some(&pre_los_cache)).0)
         })
         .collect();
     boards.extend(posts);
+    super::profile::record(super::profile::Phase::RootInputs, input_timer, boards.len());
 
     let bsz = boards.len();
     let n_max = boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
@@ -3010,8 +3012,8 @@ pub fn eval_afterstate_single_node_with_public(
     let posts: Vec<CompactBoardState> = cands
         .par_iter()
         .map(|c| {
-            let sp = compute_afterstate_rs(pub_s, root_uid, c, fallback_regime, det_seed, mode_macro, use_exp_afterstate);
-            extract_compact_board_cached(&sp, Some(&pre_los_cache)).0
+            super::compact::with_afterstate(pub_s, root_uid, c, fallback_regime, det_seed, mode_macro, use_exp_afterstate,
+                |sp| extract_compact_board_cached(sp, Some(&pre_los_cache)).0)
         })
         .collect();
     boards.extend(posts);
@@ -3103,6 +3105,7 @@ pub(super) fn batch_eval_afterstate_priors_ort(
     if n_req == 0 {
         return Some(Vec::new());
     }
+    let input_timer = super::profile::start();
     let use_exp_afterstate = effective_expected_afterstate_prior();
     // Take ownership before entering Rayon. A nested request gets its own
     // storage and can never borrow another in-flight batch or its visibility data.
@@ -3141,13 +3144,14 @@ pub(super) fn batch_eval_afterstate_priors_ort(
             let pre_los_cache = super::compact::fill_compact_board(&view, None, &mut span[0]);
             let base_pub = view.as_public_state_for_cands();
             for (c, dest) in cands[..k].iter().zip(&mut span[1..]) {
-                let sp = compute_afterstate_rs(base_pub.as_ref(), uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate);
-                super::compact::fill_compact_board(&PublicBoardView::from_state(&sp), Some(&pre_los_cache), dest);
+                super::compact::with_afterstate(base_pub.as_ref(), uid, c, REGIME_DEFAULT, det_seed, false, use_exp_afterstate,
+                    |sp| { super::compact::fill_compact_board(&PublicBoardView::from_state(sp), Some(&pre_los_cache), dest); });
             }
             (start, k, doc_id, reg_id)
         })
         .collect();
 
+    super::profile::record(super::profile::Phase::InternalInputs, input_timer, tot_b);
     let n_max = all_boards.iter().map(|x| x.n_ent as usize).max().unwrap_or(1).clamp(1, MAX_NN_ENTITIES);
 
     let mut emb_all: Vec<f32> = Vec::new();
