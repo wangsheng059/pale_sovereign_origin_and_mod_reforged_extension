@@ -44,7 +44,7 @@ HUD_CHECK = r"""
 
 
 def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False, seed=37001, formation=0,
-             affixes=False, extra_seeds=()):
+             affixes=False, extra_seeds=(), contacts=False):
     src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text("utf8")
     if party != "mixed":
         sys.path.insert(0, str(ROOT / "tools/ai_bench"))
@@ -201,6 +201,10 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
             src = once(src,anchor,f"foreach (pairSeed in {json.dumps([seed,*extra_seeds])})\n    " + anchor)
             src = once(src,f"Seed={seed},","Seed=pairSeed,")
         hooks = Path(__file__).with_name("wait_trace.nut").read_text("utf8")
+        if contacts:
+            hooks += "\n" + Path(__file__).with_name("wait_contacts.nut").read_text("utf8")
+            src = once(src, "local lastRequest = PF.PlanB.NextReqID;", """finishContacts(c);
+                local lastRequest = PF.PlanB.NextReqID;""")
         src = once(src, "    local jobs = [];", hooks + "\n    local jobs = [];")
         src = once(src, "if (ourTarget) bench.Score.taken", '''waitLog(this, "damage", "" + loss);
             if (ourTarget && loss > 0 && this.isWaitActionSpent()) {
@@ -297,7 +301,8 @@ def run(args):
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         path = Path(tmp) / "gprivatepb.nut"
         path.write_text(generate(args.modes, args.rounds, args.offline, args.drop, args.party,
-                                 args.wait_trace, args.seed, args.formation, args.affixes, args.extra_seeds), encoding="utf8")
+                                 args.wait_trace, args.seed, args.formation, args.affixes, args.extra_seeds,
+                                 args.contacts), encoding="utf8")
         suite.GROUPS["gprivatepb"] = {"file": str(path), "title": "Private AI"}
         capture = OUT / args.name if args.wait_trace and args.candidate else None
         service = (running_server(args.running_pid) if args.running_pid is not None else
@@ -346,6 +351,8 @@ def run(args):
             result["fixture"] = dict(seed=args.seed, formation=args.formation, party=args.party,
                                      rounds=args.rounds, reference=args.reference, modes=args.modes, affixes=args.affixes,
                                      extraSeeds=args.extra_seeds)
+            if args.contacts:
+                result["fixture"]["contacts"] = True
             (OUT / (args.name+".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
             sys.exit(result["rc"])
 
@@ -362,12 +369,15 @@ if __name__ == "__main__":
     parser.add_argument("--candidate", type=Path, help="Test a release executable on a separate loopback port")
     parser.add_argument("--drop", action="store_true")
     parser.add_argument("--wait-trace", action="store_true")
+    parser.add_argument("--contacts", action="store_true", help="Audit player contact lists and mounted wait reasons")
     parser.add_argument("--seed", type=int, default=37001)
     parser.add_argument("--extra-seeds",type=int,nargs="+",default=[],help="Additional paired seeds in one protected launch")
     parser.add_argument("--formation", type=int, choices=range(3), default=0)
     parser.add_argument("--party", choices=("mixed","guardian","infantry","arsenal","necro",*SERIES,*DUELS,*COOP,*PERK_CASES), default="mixed")
     parser.add_argument("--affixes",action="store_true",help="Affixed isolated weapon verification only")
     args = parser.parse_args()
+    if args.contacts and not (args.wait_trace and args.built and args.candidate):
+        parser.error("--contacts requires --wait-trace --built --candidate")
     if args.affixes and (not args.wait_trace or args.party != "pinned"):
         parser.error("--affixes requires --party pinned --wait-trace")
     if args.party in SERIES and not args.wait_trace:
