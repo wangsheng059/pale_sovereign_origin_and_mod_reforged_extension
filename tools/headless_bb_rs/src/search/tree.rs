@@ -2665,8 +2665,14 @@ pub fn ismcts_search(
     let mut total_sims = 0u32;
     let mut wave = 0u64;
 
-    // 1. Synchronized warmup across all k=4 regimes on identical (belief, sync_seed, enemy_regime)
-    let wall_cap_ms = if hard_ms <= 200 {
+    // Fixed-count macro search must use the same safety deadline for the
+    // warmup and every paired playout. A live deadline here changes the
+    // sampled rounds with worker contention even at identical visit counts.
+    let macro_sim_cap = effective_puct_sim_cap();
+    let macro_hard_ms = if macro_sim_cap > 0 { 60_000 } else { hard_ms };
+    let wall_cap_ms = if macro_sim_cap > 0 {
+        macro_hard_ms
+    } else if hard_ms <= 200 {
         (hard_ms + 24).min(215)
     } else if hard_ms <= 340 {
         (hard_ms + 10).min(350)
@@ -2708,14 +2714,12 @@ pub fn ismcts_search(
     // 2. Paired-CRN PUCT waves: always pair `cur_rg` with the top UCB alternative on identical RNG & beliefs!
     let c_puct = 65.0f64;
     let batch_r = 12usize;
-    let macro_sim_cap = effective_puct_sim_cap();
     let base_macro_sims: u32 = if hard_ms >= 280 { 960 } else { 576 };
     let max_macro_sims: u32 = if macro_sim_cap > 0 {
         base_macro_sims.min(macro_sim_cap.max(48))
     } else {
         base_macro_sims
     };
-    let macro_hard_ms = if macro_sim_cap > 0 { 60_000 } else { hard_ms };
     while (t0.elapsed().as_millis() as u64) < macro_hard_ms && total_sims < max_macro_sims {
         wave += 1;
         let sqrt_n = (total_sims as f64).sqrt();
