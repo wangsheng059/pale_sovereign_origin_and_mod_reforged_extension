@@ -15,6 +15,8 @@ sys.path.insert(0, str(ROOT / "tools/cavalry_tests"))
 import run_suite as suite
 
 OUT = ROOT / "dist/private_plan_b_results"
+DUELS = ("quick","slow","contact","pinned","pair","riposte","extra","relentless")
+COOP = ("shred","surround","stagger")
 
 
 HUD_CHECK = r"""
@@ -35,7 +37,8 @@ HUD_CHECK = r"""
 """
 
 
-def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False, seed=37001, formation=0):
+def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False, seed=37001, formation=0,
+             affixes=False, extra_seeds=()):
     src = (ROOT / "tools/cavalry_tests/g17_plan_a_undead.nut").read_text("utf8")
     if party != "mixed":
         sys.path.insert(0, str(ROOT / "tools/ai_bench"))
@@ -53,6 +56,12 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
             ''' + anchor)
         else:
             src = field.infantry_source(src)
+            if party in (*DUELS,*COOP,"tempo","coop"):
+                i = src.index("            local us=[], them=[];")
+                j = src.index('            foreach (u in us)',i)
+                body = Path(__file__).with_name("wait_duel.nut").read_text("utf8")
+                fixture = body.replace('"DUEL_CASE"', 'job.Form.ID') if party in ("tempo","coop") else body.replace("DUEL_CASE",party)
+                src = src[:i] + fixture + "\n" + src[j:]
             if party == "arsenal":
                 from client import once
                 src = once(src, 'bow="war_bow",crossbow="crossbow"', 'bow="javelin",crossbow="oriental/handgonne"')
@@ -134,6 +143,14 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
     if wait_trace:
         from client import once
         src = once(src, "Form=formations[0], Seed=37001", f"Form=formations[{formation}], Seed={seed}")
+        if party in ("tempo","coop"):
+            tests = COOP if party == "coop" else DUELS
+            src = once(src, f'jobs.push({{ Form=formations[0], Seed={seed}, Mode=m, Stage="rider" }});',
+                       f'foreach (test in {json.dumps(tests)}) jobs.push({{Form={{ID=test}},Seed={seed},Mode=m,Stage="rider"}});')
+        if extra_seeds:
+            anchor = f"foreach (m in {json.dumps(modes)})"
+            src = once(src,anchor,f"foreach (pairSeed in {json.dumps([seed,*extra_seeds])})\n    " + anchor)
+            src = once(src,f"Seed={seed},","Seed=pairSeed,")
         hooks = Path(__file__).with_name("wait_trace.nut").read_text("utf8")
         src = once(src, "    local jobs = [];", hooks + "\n    local jobs = [];")
         src = once(src, "if (ourTarget) bench.Score.taken", '''waitLog(this, "damage", "" + loss);
@@ -160,6 +177,25 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
                 T.logPair("plan_a_"''')
         if rounds > 6:
             src = src.replace("checks < 1500", "checks < 4500")
+    if affixes:
+        src = src[:src.index('    T.registerGroup(mod, "gprivatepb"')] + '''    T.installBootstrap(mod, {
+        Affixes = true, Seed = "CAVTESTG17", Scenario = "scenario.pale_sovereign",
+        OnWorldReady = function(ws) {
+            T.logGroupStart("gprivatepb","Real affixed backup weapon");
+            T.CombatLockEnd = true;
+            local dummy = clone ::Const.World.Spawn.Troops.BanditThug;
+            dummy.Faction <- enemy;
+            dummy.Variant <- 0;
+            T.startFlatCombat(ws,"WaitEquipped",[dummy],function(ts) {
+                runTrials(ts,function(finished) {
+                    T.CombatLockEnd = false;
+                    T.logGroupDone("gprivatepb");
+                });
+            });
+        }
+    });
+}, ::Hooks.QueueBucket.VeryLate);
+'''
     return src.replace("six real rounds", "controlled rounds")
 
 
@@ -200,7 +236,7 @@ def run(args):
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         path = Path(tmp) / "gprivatepb.nut"
         path.write_text(generate(args.modes, args.rounds, args.offline, args.drop, args.party,
-                                 args.wait_trace, args.seed, args.formation), encoding="utf8")
+                                 args.wait_trace, args.seed, args.formation, args.affixes, args.extra_seeds), encoding="utf8")
         suite.GROUPS["gprivatepb"] = {"file": str(path), "title": "Private AI"}
         capture = OUT / args.name if args.wait_trace and args.candidate else None
         service = (running_server(args.running_pid) if args.running_pid is not None else
@@ -220,7 +256,11 @@ def run(args):
                 return raw
             suite.finish_game = collect
             try:
-                result = suite.run_live_once("gprivatepb", 240 + len(args.modes)*max(180,args.rounds*30), 150)
+                size = len(args.modes) * {"tempo":len(DUELS),"coop":len(COOP)}.get(args.party,1)
+                size *= 1 + len(args.extra_seeds)
+                result = suite.run_live_once("gprivatepb", 240 + size*max(180,args.rounds*30), 150)
+                if not result["rc"] and len(result["pairs"]) != size:
+                    raise RuntimeError(f"Incomplete trial set: {len(result['pairs'])} of {size}")
             finally:
                 suite.finish_game = finish
                 done.set()
@@ -243,7 +283,8 @@ def run(args):
                     raise RuntimeError("Public candidate changed during private combat")
                 result["publicCandidate"] = built
             result["fixture"] = dict(seed=args.seed, formation=args.formation, party=args.party,
-                                     rounds=args.rounds, reference=args.reference, modes=args.modes)
+                                     rounds=args.rounds, reference=args.reference, modes=args.modes, affixes=args.affixes,
+                                     extraSeeds=args.extra_seeds)
             (OUT / (args.name+".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
             sys.exit(result["rc"])
 
@@ -261,9 +302,18 @@ if __name__ == "__main__":
     parser.add_argument("--drop", action="store_true")
     parser.add_argument("--wait-trace", action="store_true")
     parser.add_argument("--seed", type=int, default=37001)
+    parser.add_argument("--extra-seeds",type=int,nargs="+",default=[],help="Additional paired seeds in one protected launch")
     parser.add_argument("--formation", type=int, choices=range(3), default=0)
-    parser.add_argument("--party", choices=("mixed","guardian","infantry","arsenal","necro"), default="mixed")
+    parser.add_argument("--party", choices=("mixed","guardian","infantry","arsenal","necro","tempo","coop",*DUELS,*COOP), default="mixed")
+    parser.add_argument("--affixes",action="store_true",help="Affixed isolated weapon verification only")
     args = parser.parse_args()
+    if args.affixes and (not args.wait_trace or args.party != "pinned"):
+        parser.error("--affixes requires --party pinned --wait-trace")
+    if args.party in ("tempo","coop") and not args.wait_trace:
+        parser.error("Multiple fixtures require --wait-trace")
+    if args.extra_seeds and (not args.wait_trace or args.drop or
+            len(set([args.seed,*args.extra_seeds])) != len(args.extra_seeds)+1):
+        parser.error("Additional unique seeds require --wait-trace and no forced disconnect")
     if args.reference and (not args.wait_trace or not args.candidate or args.built):
         parser.error("--reference requires --wait-trace and an isolated candidate without --built")
     if args.rounds > 6 and not args.wait_trace:

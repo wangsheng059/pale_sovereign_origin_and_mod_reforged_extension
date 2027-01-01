@@ -32,6 +32,7 @@ def read(folder, name):
         row["binary"] = result["candidate"]["sha256"]
         row["limit"] = result.get("fixture", {}).get("rounds", 6)
         row["party"] = result.get("fixture", {}).get("party")
+        row["affixes"] = result.get("fixture", {}).get("affixes",False)
         if row["wait"].get("trackedAttacks"):
             assert row["wait"]["trackedAttacks"] == row["wait"]["attacks"]
     return rows
@@ -39,7 +40,7 @@ def read(folder, name):
 
 def key(row):
     d = row["stats"]
-    return (row["formation"], row["limit"], *(d[k] for k in ("mode","seed","teamKey","foeKey","hpMax","foeMax","mountMax","foeMountMax")))
+    return (row["formation"], row["affixes"], row["limit"], *(d[k] for k in ("mode","seed","teamKey","foeKey","hpMax","foeMax","mountMax","foeMountMax")))
 
 
 def totals(rows):
@@ -49,7 +50,7 @@ def totals(rows):
         c["games"] += 1
         for k in ("win","loss","incomplete","hpLost","mountLost"):
             c[k] += r[k]
-        for k in ("allies","foes","rides","actions","dealt","taken","charge","net","breath","ourFalls",
+        for k in ("rounds","allies","foes","rides","actions","dealt","taken","charge","net","breath","ourFalls",
                   "ourDives","pbCalls","hits","exec","pets","petExec","stale","rejected","timeouts","sent","shadow"):
             c[k] += r["stats"].get(k,0)
         c.update(r["wait"])
@@ -64,6 +65,8 @@ def compare(folder, names):
         a, b = read(folder,left), read(folder,right)
         assert len(a) == len(b)
         for x,y in zip(a,b):
+            if x["party"] and y["party"] and x["party"] != y["party"]:
+                raise ValueError("Different party scenarios: " + pair)
             if not (x["wait"].get("trackedAttacks") and y["wait"].get("trackedAttacks")):
                 # Avoid mixing a newly instrumented numerator with older fights.
                 for slot in (x,y):

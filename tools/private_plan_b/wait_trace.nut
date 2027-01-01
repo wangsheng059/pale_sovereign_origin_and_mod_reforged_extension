@@ -1,5 +1,20 @@
     // Test-only event stream. Measure the actual turn bar separately from AI intent.
     local waitNext = 0, waitCast = {};
+    local tacticalReasons = {};
+    if ("evaluateTacticalWait" in PF) {
+        local original = PF.evaluateTacticalWait;
+        PF.evaluateTacticalWait = function(actor, info, agent) {
+            local pick = original.call(this,actor,info,agent);
+            if (bench.Active && pick != null && actor != null && actor.getID() in bench.Units) {
+                local key = ::Time.getRound()+" "+actor.getID()+" "+actor.getActionPoints()+" "+pick.Reason;
+                if (!(key in tacticalReasons)) {
+                    tacticalReasons[key] <- true;
+                    ::logInfo("[PrivatePB] localWait "+key);
+                }
+            }
+            return pick;
+        };
+    }
     local function waitLog(u, event, detail = "-")
     {
         if (!bench.Active || u == null || !(u.getID() in bench.Units)) return;
@@ -33,8 +48,20 @@
             waitLog(_entity, "request", "" + this.canEntityWait(_entity) + "/" + seq + "/"
                 + p.InitiativeAfterWaitMult + "/" + p.InitiativeForTurnOrderAdditional + "/"
                 + _entity.getSkills().hasSkill("perk.rf_second_wind") + "/" + _entity.getSkills().hasSkill("perk.relentless"));
+            local order = _entity.getTurnOrderInitiative();
             local ret = __original(_entity);
             waitLog(_entity, "wait", "" + ret);
+            waitLog(_entity, "order", "" + order + "/" + _entity.getTurnOrderInitiative()
+                + "/" + _entity.getCurrentProperties().InitiativeAfterWaitMult
+                + "/" + _entity.getCurrentProperties().InitiativeForTurnOrderAdditional);
+            if (ret && _entity.getFlags().has("TestStaggerAfterWait")) {
+                local started = _entity.isTurnStarted();
+                S.applyTierStagger(_entity);
+                local effect = _entity.getSkills().getSkillByID("effects.staggered");
+                local last = effect != null && "PaleLastRound" in effect.m;
+                waitLog(_entity, "tier", "" + started + "/" + last + "/" + _entity.getTurnOrderInitiative()
+                    + "/" + (S.Battle != null));
+            }
             return ret;
         };
     });

@@ -11,7 +11,7 @@ def summarize(log):
         mode, seed, form = header.split()
         stats, pending, resumed, suggestions = {}, {}, set(), {}
         counts, skills = collections.Counter(), collections.Counter()
-        last = None
+        last, gap = None, {}
         identified = set()
         after_wait = set()
         paid, hits = set(), set()
@@ -39,6 +39,13 @@ def summarize(log):
                 _, rnd, actor, own, event, ap, fat, ini, hp, spent, detail = words
                 key = rnd,actor
                 if event in ("start","resume"):
+                    if own != "true":
+                        gap.clear()
+                    elif event == "resume":
+                        gap[actor] = int(rnd)
+                    elif actor in gap:
+                        if gap.pop(actor)+1 == int(rnd):
+                            counts["noFoeBetween"] += 1
                     if last and last[1] == actor and last[0]+1 == int(rnd) and last[2] and own == "true":
                         counts["backToBack"] += 1
                     last = int(rnd),actor,event == "resume"
