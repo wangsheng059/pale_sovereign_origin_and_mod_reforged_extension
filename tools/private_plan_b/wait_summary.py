@@ -16,6 +16,7 @@ def summarize(log):
         after_wait = set()
         paid, hits = set(), set()
         zero_hp, opening_ap, before_wait = {True:set(),False:set()}, {}, {}
+        last_slot = set()
         def drop(key, reason):
             if key in suggestions:
                 counts[suggestions.pop(key)+reason] += 1
@@ -67,6 +68,8 @@ def summarize(log):
                     paid.add((rnd,actor,detail))
                 if event == "request":
                     before_wait[key] = int(ap)
+                    if not any(who and who != actor for who in detail.split("/")[1].split(",")):
+                        last_slot.add(key)
                 if event == "wait" and spent == detail == "true":
                     counts["accepted"] += 1
                     counts["lowAP"] += before_wait[key] < 4
@@ -80,7 +83,7 @@ def summarize(log):
                     counts["apChange"] += before != int(ap)
                     counts["fatChange"] += fatigue != int(fat)
                     resumed.add(key)
-                elif event == "damage" and key in pending:
+                elif event == "damage" and key in pending and key not in last_slot:
                     counts["exposedLoss"] += int(detail)
                     counts["deadWaiting"] += int(hp) <= 0
                 elif event == "skill":

@@ -67,12 +67,28 @@ def windows(trial):
         assert args[0] == "true" and not request["spent"]
         resume = starts.get((rnd,who,"resume"))
         nxt = starts.get((rnd+1,who,"start"))
+        # A last-slot Second Wind can continue inside the current activation.
+        # It earns no synthetic resume and cannot be counted twice.
+        immediate = None
+        if resume is None and not any(u != who for u in queue):
+            direct = []
+            for a in events[i+1:]:
+                if a["round"] != rnd or a["event"] in ("start","resume"):
+                    break
+                if a["actor"] == who:
+                    direct.append(a)
+                    if a["event"] == "end":
+                        break
+            acted, attacks = skills(direct, who)
+            terminal = next((a for a in direct if a["event"] == "end"), None)
+            if acted or terminal and terminal["ap"] < e["ap"]:
+                immediate = dict(skills=acted,attacks=attacks,end=terminal)
         end = resume if resume is not None else next(
             (j for j in range(i+1,len(events)) if events[j]["round"]>rnd),len(events))
         assert end>i
         own = [a for a in events[i+1:end] if a["actor"]==who]
         order = next((a["detail"] for a in own if a["event"]=="order"),None)
-        harm = [a for a in own if a["event"]=="damage"]
+        harm = [a for a in own if a["event"]=="damage"] if any(u != who for u in queue) else []
         between = None
         if resume is not None and nxt is not None:
             assert resume<nxt
@@ -91,7 +107,7 @@ def windows(trial):
         bonuses = [a["detail"] for a in duration if a["event"]=="fangs"]
         used = [a["detail"] for a in duration if a["event"]=="fangsUsed"]
         assert len(used) <= 1 and all(b=="15/15/15" for b in bonuses)
-        yield dict(wait=e,request=request,queue=queue,order=order,source=sources.get((rnd,who)),
+        yield dict(wait=e,request=request,queue=queue,order=order,source=sources.get((rnd,who)), immediate=immediate,
                    localConsidered=reasons[rnd,who,request["ap"]],resumeEnd=finish,
                    interveningTurns=sum(i<j<end for j in slots),
                    loss=sum(int(a["detail"]) for a in harm),
@@ -113,6 +129,8 @@ def count(items):
         c["resumed"] += row["resumed"] is not None
         c["last"] += not any(t != row["wait"]["actor"] for t in row["queue"])
         c["restoredByWait"] += row["wait"]["ap"] > row["request"]["ap"]
+        c["immediateContinuation"] += bool(row["immediate"])
+        c["immediateAttack"] += bool(row["immediate"] and row["immediate"]["attacks"])
         start, finish = row["resumed"], row["resumeEnd"]
         if start and finish:
             c["resumeEndMeasured"] += 1

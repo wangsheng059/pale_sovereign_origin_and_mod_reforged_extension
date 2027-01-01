@@ -15,7 +15,9 @@ def read(folder, name):
     log = folder / (name + ".log")
     rows = list(summarize(log))
     for row,detail in zip(rows,extract(log),strict=True):
-        for k in ("attackResumes","reachedBoth","backToBackAttacks","noFoeAttacks",
+        for k in ("attackResumes","reachedBoth","backToBackAttacks","noFoeAttacks","last",
+                  "restoredByWait","immediateContinuation","immediateAttack","resumeEndMeasured",
+                  "resumeSpent","spentWithoutSkill","resumePositions","changedTile","changedWithoutSkill","idleResume",
                   "bonusSeen","bonusConsumed","bonusUnused"):
             row["wait"][k] = detail["counts"][k]
     assert len(rows) == len(result["pairs"])
@@ -60,7 +62,8 @@ def starting_counts(row):
     if row["party"] in ("tempo","coop","perks"):
         return (2 if row["formation"] in ("pair","shred","surround","no_fangs","fangs") else 1),1,0
     if row["party"] == "windows":
-        return (4 if row["formation"].startswith("reach_") else 1),1,0
+        n = 4 if row["formation"].startswith("reach_") else 1
+        return n,n,0
     return None
 
 

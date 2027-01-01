@@ -31,6 +31,23 @@
             speed(lead,185);
             speed(foe,early ? 225 : 80);
             if (early) foe.getFlags().set("WaitBenchDone",true);
+            // A lone human can leave the map before a four-man line closes.
+            // Keep the formation balanced without changing the lead matchup.
+            if (reach) {
+                for (local j=0; j<3; ++j) {
+                    local reserve = T.spawnUnit("scripts/entity/tactical/humans/noble_footman",enemy,x+6,y-1+j);
+                    quiet(reserve);
+                    T.equipLoadout(reserve,"scripts/items/weapons/arming_sword",null,
+                        "scripts/items/armor/mail_hauberk","scripts/items/helmets/nasal_helmet_with_mail");
+                    reserve.getBaseProperties().Hitpoints = 95;
+                    reserve.getBaseProperties().ActionPoints = 9;
+                    reserve.getBaseProperties().Stamina = 155;
+                    reserve.getSkills().onCombatStarted();
+                    them.push(ready(reserve));
+                    speed(reserve,65+j);
+                    T.ensureVisible(lead,reserve.getTile());
+                }
+            }
             for (local n = 1; n < us.len(); ++n) speed(us[n],40+n*6);
             T.ensureVisible(lead,foe.getTile());
             T.lightArena();
@@ -43,4 +60,4 @@
             }
             local st=status(us), opp=status(them);
             c.eq(st.alive,reach ? 4 : 1,"expected company");
-            c.eq(opp.alive,1,"expected foe");
+            c.eq(opp.alive,reach ? 4 : 1,"expected foe count");
