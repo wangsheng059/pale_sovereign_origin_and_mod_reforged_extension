@@ -2363,9 +2363,20 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 return { Hold = wait, Act = act, Risk = risk, Safe = safe };
             };
             local before = decide();
+            local harpoon = u.getSkills().getSkillByID("actives.throw_net");
+            local leadAP = foe.getActionPoints();
+            local snapshot = " foeAP=" + leadAP + " netRange=" + harpoon.getMaxRange()
+                + " distance=" + u.getTile().getDistanceTo(foe.getTile())
+                + " rooted=" + foe.getCurrentProperties().IsRooted
+                + " morale=" + foe.getMoraleState() + " costsWindow=" + ::BGP.Autopilot.Frontline.losesWaitWindow(u)
+                + " proposal=" + (before.Hold != null)
+                + " selected=" + (before.Act == null ? "none" : before.Act.SkillID);
             c.ok(before.Risk > 0.0 && before.Safe == 0.0, "an exposed hex is unsafe before an aerial charge");
             c.ok(before.Hold != null && before.Act != null && before.Act.SkillID == "wait_for_net",
-                "keep AP for the net instead of drifting into charge range");
+                "keep AP for the net instead of drifting into charge range" + snapshot);
+            foe.setActionPoints(2);
+            c.ok(decide().Hold == null, "do not count on a distant prey unable to close this turn");
+            foe.setActionPoints(leadAP);
             u.isWaitActionSpent <- @() true;
             c.ok(decide().Hold == null, "never wait twice");
             u.isWaitActionSpent <- @() false;
