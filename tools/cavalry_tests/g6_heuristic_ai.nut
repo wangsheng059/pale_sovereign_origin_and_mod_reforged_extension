@@ -17,6 +17,86 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
     local T = ::CavTest;
     local M = ::PaleSovereign.Mounts;
 
+    // Controlled skill/queue checks. The autonomous samples use the unmodified
+    // real turn bar separately; none of these fixtures enter their statistics.
+    local function checkWaitWindows( arena, c )
+    {
+        local pf = ::BGP.Autopilot.Frontline, bar = ::Tactical.TurnSequenceBar;
+        local units = [], saved = clone bar.m.CurrentEntities;
+        local spawn = function(fac, x, y, weapon) {
+            local u = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", fac, arena.X+x, arena.Y+y);
+            units.push(u);
+            T.equipLoadout(u, "scripts/items/weapons/" + weapon);
+            u.getBaseProperties().Initiative = fac == ::Const.Faction.Player ? 230 : 60;
+            u.getSkills().update();
+            u.setActionPoints(9);
+            u.setFatigue(0);
+            u.setHitpoints(u.getHitpointsMax());
+            u.m.IsWaitActionSpent = false;
+            u.m.IsTurnDone = false;
+            return u;
+        };
+        local failure = null;
+        try {
+            local heavy = spawn(::Const.Faction.Player, 2, 1, "greatsword");
+            local foe = spawn(::Const.Faction.Enemy, 2, 5, "greatsword");
+            local friend = spawn(::Const.Faction.Player, 5, 2, "two_handed_hammer");
+            T.ensureVisible(heavy, foe.getTile());
+            T.lightArena();
+            bar.m.CurrentEntities.clear();
+            bar.m.CurrentEntities.extend([heavy, foe, friend]);
+            local info = { Enemies = [foe], Brothers = [heavy,friend] };
+            friend.m.IsWaitActionSpent = true;
+            local order = pf.inspectTurnBar(heavy,info);
+            c.eq(order.TotalAfterMe,2,"both remaining phases visible");
+            c.eq(order.EarlierAllies.len(),1,"earlier waiter acts before new waiter");
+            c.eq(order.Phase1Enemies.len(),1,"approaching enemy in phase one");
+            heavy.setActionPoints(7);
+            local op = pf.waitForApproach(heavy,info,order,false);
+            c.ok(op != null && op.Reason == "wait_next_initiative","partial AP, enemy must close, two-handed counter before next enemy turn");
+            heavy.getBaseProperties().Initiative = 15;
+            heavy.getSkills().update();
+            c.eq(pf.waitForApproach(heavy,info,order,false),null,"slow two-hander cannot assume next initiative");
+            heavy.getBaseProperties().Initiative = 230;
+            heavy.getSkills().update();
+            foe.setActionPoints(2);
+            c.eq(pf.waitForApproach(heavy,info,order,false),null,"foe cannot close in remaining AP");
+            foe.setActionPoints(9);
+            T.placeAt(foe, arena.X+2, arena.Y+2);
+            c.eq(pf.waitForApproach(heavy,info,pf.inspectTurnBar(heavy,info),false),null,"standing strike must not defer to approach");
+            local decisive = T.givePerk(heavy, "scripts/skills/perks/perk_rf_decisive");
+            decisive = heavy.getSkills().getSkillByID("perk.rf_decisive");
+            decisive.setStacks(2);
+            c.ok(pf.losesWaitWindow(heavy), "preserve active Decisive");
+            T.givePerk(heavy, "scripts/skills/perks/perk_rf_second_wind");
+            heavy.setActionPoints(1);
+            heavy.setFatigue(19);
+            bar.m.CurrentEntities.clear();
+            bar.m.CurrentEntities.push(heavy);
+            c.ok(pf.canMeaningfullyWait(heavy), "last slot can use Second Wind");
+            c.approx(heavy.getCurrentProperties().InitiativeAfterWaitMult,0.75,0.001,"normal wait multiplier");
+            heavy.wait();
+            c.eq(heavy.getActionPoints(),4,"Wait restores AP to four");
+            c.eq(heavy.getFatigue(),19,"Wait does not refresh fatigue");
+            c.eq(decisive.m.Stacks,0,"Wait consumes Decisive");
+            c.ok(heavy.isWaitActionSpent() && !pf.canMeaningfullyWait(heavy), "no double wait");
+            T.givePerk(friend,"scripts/skills/perks/perk_relentless");
+            c.approx(friend.getCurrentProperties().InitiativeAfterWaitMult,1.0,0.001,"Relentless exempts waiting penalty");
+            local bow = spawn(::Const.Faction.Player, 7, 2, "heavy_crossbow");
+            bow.getItems().equip(::new("scripts/items/ammo/quiver_of_bolts"));
+            bow.getMainhandItem().setLoaded(false);
+            local reload = ::new("scripts/skills/actives/reload_bolt");
+            reload.setItem(bow.getMainhandItem());
+            bow.getSkills().add(reload);
+            bow.getSkills().update();
+            c.ok(pf.losesWaitWindow(bow),"prefer legal reload before waiting");
+        } catch (err) { failure = err; }
+        bar.m.CurrentEntities.clear();
+        bar.m.CurrentEntities.extend(saved);
+        foreach (u in units) T.despawnUnit(u);
+        if (failure != null) throw failure;
+    }
+
     // Turn-level tactics (mounts_ai_tactics.nut): staging, no walk-back after Wheel About, unhorse, spearwall vs chargers,
     // decisive arbitration, and the bleed effect's getDamage() that vanilla ai_defend_riposte calls.
     local function checkRiderTactics( _arena, c )
@@ -922,6 +1002,7 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             checkCrusaderAndAutopilot(_arena, c);
             checkTurnPlanner(_arena, c);
             checkStrikePlanner(_arena, c);
+            checkWaitWindows(_arena, c);
         });
         _next();
     };
