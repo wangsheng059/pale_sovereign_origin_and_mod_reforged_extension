@@ -1278,9 +1278,7 @@ local F = A.Frontline;
 
         local myTile = _entity.getTile();
         local inZoC = myTile.getZoneOfControlCountOtherThan(_entity.getAlliedFactions()) > 0;
-        local myFatRec = 15;
-        try { myFatRec = _entity.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { myFatRec = 15; }
-        local myNextIni = _entity.getInitiative() + ::Math.min(_entity.getFatigue(), myFatRec);
+        local myNextIni = _entity.getTurnOrderInitiative();
 
         local meleeAdj = 0;
         local fasterAdj = 0;
@@ -1300,9 +1298,7 @@ local F = A.Frontline;
             local isAdj = (d == 1 && ::Math.abs(myTile.Level - ft.Level) <= 1);
             if (isAdj)
                 ++meleeAdj;
-            local eFatRec = 15;
-            try { eFatRec = foe.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { eFatRec = 15; }
-            local eNextIni = foe.getInitiative() + ::Math.min(foe.getFatigue(), eFatRec);
+            local eNextIni = foe.getTurnOrderInitiative();
             local foeFaster = (eNextIni >= myNextIni - 2) || foe.getSkills().hasSkill("effects.adrenaline");
             if (foeFaster)
             {

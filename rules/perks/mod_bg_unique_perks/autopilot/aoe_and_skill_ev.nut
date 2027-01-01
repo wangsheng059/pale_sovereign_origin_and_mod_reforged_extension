@@ -1654,17 +1654,7 @@ foreach (_k, _v in {
         local myMDef = 0;
         try { myMDef = _actor.getCurrentProperties().getMeleeDefense(); } catch (eMD) { myMDef = 0; }
         local myHpPct = _actor.getHitpointsPct();
-        local myFatRec = 15;
-        try { myFatRec = _actor.getCurrentProperties().getFatigueRecoveryRate(); } catch (eFR) { myFatRec = 15; }
-        local myFatM = sks.hasSkill("perk.relentless") ? 0.5 : 1.0;
-        local fatAfterRip = isUndead ? _actor.getFatigue() : ::Math.min(_actor.getFatigueMax(), _actor.getFatigue() + ripFat);
-        local myNextInit = _actor.getInitiative().tofloat()
-            - (fatAfterRip - _actor.getFatigue()).tofloat() * myFatM
-            + ::Math.min(fatAfterRip, myFatRec).tofloat() * myFatM;
-        try {
-            if (_actor.isWaitActionSpent() && !sks.hasSkill("perk.relentless"))
-                myNextInit *= 0.75;
-        } catch (eMW) {}
+        local myNextInit = this.projectedTurnOrder(_actor,ripFat);
 
         local expectedSwings = 0.0;
         local expectedMisses = 0.0;
@@ -1678,16 +1668,7 @@ foreach (_k, _v in {
                 continue;
             local ft = foe.getTile();
             if (ft == null) continue;
-            local eFatRec = 15;
-            try { eFatRec = foe.getCurrentProperties().getFatigueRecoveryRate(); } catch (eEFR) { eEFR = 15; }
-            local eFatM = foe.getSkills().hasSkill("perk.relentless") ? 0.5 : 1.0;
-            local eNextInit = foe.getInitiative().tofloat()
-                + ::Math.min(foe.getFatigue(), eFatRec).tofloat() * eFatM
-                + (foe.getSkills().hasSkill("effects.adrenaline") ? 200.0 : 0.0);
-            try {
-                if (foe.isWaitActionSpent() && !foe.getSkills().hasSkill("perk.relentless"))
-                    eNextInit *= 0.75;
-            } catch (eEW) {}
+            local eNextInit = foe.getTurnOrderInitiative();
             local actsBeforeNext = !foe.isTurnDone() || (eNextInit > myNextInit + 2.0);
             if (!actsBeforeNext) continue;
 

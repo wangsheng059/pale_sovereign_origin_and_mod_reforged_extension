@@ -345,7 +345,7 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
             local fatRec = 15;
             try { fatRec = u.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { fatRec = 15; }
             recovery[uid] <- fatRec;
-            nextRound.push({ID=uid,Ini=u.getInitiative()+::Math.min(u.getFatigue(),fatRec)});
+            nextRound.push({ID=uid,Ini=curIni});
         }
     }
 
@@ -353,11 +353,10 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
         return 0.0;
 
     unacted.sort(@(a,b) a.Slot==b.Slot?b.Ini<=>a.Ini:a.Slot<=>b.Slot);
-    nextRound.sort(@(a, b) b.Ini <=> a.Ini);
     local order = [];
     foreach (it in unacted) { if (order.len() >= 14) break; order.push(it.ID); }
     local nextStart=order.len();
-    foreach (it in nextRound) { if (order.len() >= 14) break; order.push(it.ID); }
+    if (nextStart < 14) order.push(null);
 
     local applySoftHitState = function( atk, dfn, expHPRaw, expArmRaw, pHit, nSw, weight, sHP, sArm, sSurv, sOvw, sUnact )
     {
@@ -466,6 +465,21 @@ F.evaluateMicroRollout <- function( _root, _candTile, _candTarget, _candSkill, _
         foreach (id,t in sTile) if (sSurv[id]>0.20) blocked[t.ID] <- id;
         for (local ordI = startIdx; ordI < order.len(); ++ordI)
         {
+            if (ordI == nextStart)
+            {
+                // Sort after this round's projected expenditures. Recovery is
+                // applied only when a unit starts its next action below.
+                order.resize(nextStart);
+                foreach (it in nextRound)
+                    if (spent[it.ID] > 0) it.Ini = selfRef.projectedTurnOrder(actors[it.ID],spent[it.ID]);
+                nextRound.sort(@(a, b) b.Ini <=> a.Ini);
+                foreach (it in nextRound)
+                {
+                    if (order.len() >= 14) break;
+                    if (sSurv[it.ID] > 0.05) order.push(it.ID);
+                }
+                if (ordI >= order.len()) break;
+            }
             local uidU = order[ordI];
             if (forcedFirstV == null || ordI > startIdx)
                 disc *= gamma;

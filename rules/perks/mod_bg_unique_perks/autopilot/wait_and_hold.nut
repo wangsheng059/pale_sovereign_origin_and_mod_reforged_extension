@@ -677,12 +677,30 @@ foreach (_k, _v in {
     function riderThreatBeforeTurn( _actor, _foe ) { return false; },
     function netValueFactor( _actor, _foe ) { return 1.0; },
 
+    // The turn bar sorts before personal recovery. When the actor has already
+    // waited, TurnOrderInitiative includes the penalty exactly once.
+    function projectedTurnOrder( actor, extraFatigue = 0, defer = false )
+    {
+        local now = actor.getTurnOrderInitiative();
+        if (now <= -100000 || (extraFatigue <= 0 && !defer)) return now;
+        local p = actor.getCurrentProperties(), spent = actor.isWaitActionSpent();
+        local cost = p.FatigueEffectMult > 0.0
+            ? ::Math.min(::Math.max(0,actor.getFatigueMax()-actor.getFatigue()),::Math.max(0,extraFatigue)) : 0;
+        local delta = cost * p.FatigueToInitiativeRate;
+        if (spent)
+        {
+            local raw = actor.getInitiative() + p.InitiativeForTurnOrderAdditional;
+            if ((raw * p.InitiativeAfterWaitMult).tointeger() == now)
+                return ((raw - delta) * p.InitiativeAfterWaitMult).tointeger();
+            return (now - delta * p.InitiativeAfterWaitMult).tointeger();
+        }
+        return ((now - delta) * (defer ? p.InitiativeAfterWaitMult : 1.0)).tointeger();
+    },
+
     function hasThreatBeforeNextTurn( _actor, _enemies )
     {
         local myTile = _actor.getTile();
-        local myFatRec = 15;
-        try { myFatRec = _actor.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { myFatRec = 15; }
-        local myNextIni = _actor.getInitiative() + ::Math.min(_actor.getFatigue(), myFatRec);
+        local myNextIni = _actor.getTurnOrderInitiative();
         local count = 0;
         local maxHit = 0;
         local urgentThisRound = 0;
@@ -705,9 +723,7 @@ foreach (_k, _v in {
             local actsBeforeNext = st.CanActThisRound;
             if (!actsBeforeNext)
             {
-                local eFatRec = 15;
-                try { eFatRec = foe.getCurrentProperties().getFatigueRecoveryRate(); } catch (e) { eFatRec = 15; }
-                local eNextIni = foe.getInitiative() + ::Math.min(foe.getFatigue(), eFatRec);
+                local eNextIni = foe.getTurnOrderInitiative();
                 if (eNextIni >= myNextIni - 2 || foe.getSkills().hasSkill("effects.adrenaline"))
                     actsBeforeNext = true;
             }
@@ -1363,7 +1379,7 @@ foreach (_k, _v in {
     // Compute how many nearby (`d <= 4`) dangerous melee enemies `_actor` currently outspeeds in Next Round Phase 1
     // who would OVERTAKE `_actor` if `_actor` spends Wait (`0.75x` `InitiativeAfterWaitMult`, bypassed by `perk.relentless`),
     // plus Gen 64 `effects.adrenaline` preemption (`d <= 3`) which bypasses `perk.relentless` unless `_actor` also has Adrenaline!
-    function computeWaitCrossoverThreats( _actor, _info )
+    function computeWaitCrossoverThreats( _actor, _info, extraFatigue = 0 )
     {
         if (_actor == null || _info == null)
             return 0;
@@ -1371,9 +1387,8 @@ foreach (_k, _v in {
         local iHaveAdr = _actor.getSkills().hasSkill("effects.adrenaline");
         if (hasRel && iHaveAdr)
             return 0;
-        local myInit = 0.0;
-        try { myInit = _actor.getTurnOrderInitiative().tofloat(); } catch (e) { return 0; }
-        local myNextWait = (myInit * _actor.getCurrentProperties().InitiativeAfterWaitMult).tointeger();
+        local myInit = this.projectedTurnOrder(_actor,extraFatigue);
+        local myNextWait = this.projectedTurnOrder(_actor,extraFatigue,true);
         local myTile = _actor.getTile();
         local crossovers = 0;
         foreach (foe in _info.Enemies)
@@ -1839,9 +1854,7 @@ foreach (_k, _v in {
                     || !this.sameMeleeLayer(actor, foe) || 2 * (d - reach) > foe.getActionPoints()) continue;
                 if (caster && !spell) continue;
                 if (!caster && !s.isRanged() && (d > reach + 3 || s.getActionPointCost() < 5)) continue;
-                local p = actor.getCurrentProperties();
-                local after = ((actor.getTurnOrderInitiative() - s.getFatigueCost() * p.FatigueToInitiativeRate)
-                    * p.InitiativeAfterWaitMult).tointeger();
+                local after = this.projectedTurnOrder(actor,s.getFatigueCost(),true);
                 local ahead = after > foe.getTurnOrderInitiative();
                 if (!caster && !s.isRanged() && !ahead) continue;
                 possible = true;
@@ -1943,7 +1956,8 @@ foreach (_k, _v in {
         // unengaged MeleeBeforeSlot enemies or crossover <= 1 if curSurr == 1 && hcMe <= 62 and an unacted Phase-1 melee ally sits 2..4 hexes away.
         local mode3HealthyEngaged = inZoC && _actor.getHitpoints() >= 60 && _actor.getHitpointsPct() >= 0.65
             && (_actor.getArmor(::Const.BodyPart.Body) + _actor.getArmor(::Const.BodyPart.Head)) >= 120;
-        local crossover3 = this.computeWaitCrossoverThreats(_actor, _info);
+        local strikeFat = cheapestMeleeW != null && cheapestMeleeW.isAffordable() ? cheapestMeleeW.getFatigueCost() : 0;
+        local crossover3 = this.computeWaitCrossoverThreats(_actor, _info, strikeFat);
         local strictMode3 = (tb.MeleeBeforeSlot == 0 && crossover3 == 0);
         local allowRelaxedMode3 = false;
         if (!strictMode3 && inZoC && !isRanged && rnd <= 2 && crossover3 <= 1)
@@ -2085,7 +2099,7 @@ foreach (_k, _v in {
         // zero unacted/pre-slot shooters threaten `myTile` without cover, and waiting costs ZERO Next-Round Initiative crossovers (`crossover == 0`):
         if (!inZoC && !isShield && !isRanged && rnd >= 2 && _actor.getIdealRange() >= 2
             && (tb.ShootersBeforeSlot == 0 || this.hasRangedCoverAt(myTile, _actor, _info.Enemies, 8))
-            && this.computeWaitCrossoverThreats(_actor, _info) == 0
+            && this.computeWaitCrossoverThreats(_actor, _info, strikeFat) == 0
             && (!_actor.getSkills().hasSkill("actives.reap") || this.findBestReapPlan(null, _actor, _info) == null))
         {
             local atkP = this.cheapestMeleeSkill(_actor);

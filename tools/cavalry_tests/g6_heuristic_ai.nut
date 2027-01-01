@@ -43,6 +43,18 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local friend = spawn(::Const.Faction.Player, 5, 2, "two_handed_hammer");
             T.ensureVisible(heavy, foe.getTile());
             T.lightArena();
+            local original = heavy.getBaseProperties().Initiative;
+            heavy.getBaseProperties().Initiative += 80 - heavy.getInitiative();
+            heavy.getSkills().update();
+            c.eq(pf.projectedTurnOrder(heavy,10,true),52,"80 minus strike cost before the wait penalty");
+            heavy.getBaseProperties().Initiative += 10;
+            heavy.getSkills().update();
+            c.eq(pf.projectedTurnOrder(heavy,10,true),60,"90 retains initiative over 55");
+            heavy.getBaseProperties().Initiative += 10;
+            heavy.getSkills().update();
+            c.eq(pf.projectedTurnOrder(heavy,25),75,"Riposte cost affects order before recovery");
+            heavy.getBaseProperties().Initiative = original;
+            heavy.getSkills().update();
             bar.m.CurrentEntities.clear();
             bar.m.CurrentEntities.extend([heavy, foe, friend]);
             local info = { Enemies = [foe], Brothers = [heavy,friend] };
@@ -84,6 +96,11 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 + heavy.getCurrentProperties().InitiativeForTurnOrderAdditional) * 0.75).tointeger(),
                 "Wait applies to the complete order value");
             c.eq(decisive.m.Stacks,0,"Wait consumes Decisive");
+            c.eq(pf.projectedTurnOrder(heavy,0,true),heavy.getTurnOrderInitiative(),"no second wait multiplier");
+            local projected = pf.projectedTurnOrder(heavy,10);
+            heavy.setFatigue(heavy.getFatigue()+10);
+            heavy.getSkills().update();
+            c.eq(projected,heavy.getTurnOrderInitiative(),"extra fatigue is charged before multiplying the entire order");
             c.ok(heavy.isWaitActionSpent() && !pf.canMeaningfullyWait(heavy), "no double wait");
             T.givePerk(friend,"scripts/skills/perks/perk_relentless");
             c.approx(friend.getCurrentProperties().InitiativeAfterWaitMult,1.0,0.001,"Relentless exempts waiting penalty");
