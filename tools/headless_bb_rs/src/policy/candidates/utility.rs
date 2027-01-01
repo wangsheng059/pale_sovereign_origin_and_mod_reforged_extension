@@ -677,8 +677,8 @@ pub(super) fn add_wait_and_stances(
                                 let t = rg.reachable[ri];
                                 let tu = t as usize;
                                 let (ap_need, fat_need) = pri_hp.cost_after_move(&a, rg.best_steps[tu]);
-                                if a.ap - rg.best_ap[tu] < ap_need
-                                    || !a.can_afford_skill_fat(rg.best_fat[tu] + fat_need)
+                                if a.ap - a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]) < ap_need
+                                    || !a.can_afford_skill_fat(a.actor_move_fatigue(rg.best_fat[tu]) + fat_need)
                                 {
                                     continue;
                                 }

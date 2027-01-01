@@ -687,7 +687,6 @@ fn approach(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
         return None;
     }
     let grid = compute_reachable(b, uid, a.ap);
-    let refund = if a.mount.light { 2 - i16::from(a.mount.refunded.min(2)) } else { 0 };
     let mut contact: Option<(f32, i16)> = None;
     let mut pointless = false;
     for &tile in &grid.reachable[..grid.n_reach] {
@@ -695,8 +694,9 @@ fn approach(b: &mut FlatBattleState, uid: usize, field: &Survey) -> Option<u8> {
         if is_bad_tile(b, uid, tile) {
             continue;
         }
-        let back = refund.min(i16::from(grid.best_steps[t])).min((grid.best_ap[t] - i16::from(grid.best_steps[t])).max(0));
-        let can_strike = a.ap - grid.best_ap[t] + back >= swing.ap_cost && a.can_afford_skill_fat(swing.fat_cost);
+        let left = a.ap - a.net_move_ap(grid.best_ap[t], grid.best_steps[t]);
+        let (ap, fatigue) = swing.cost_after_move(a, grid.best_steps[t]);
+        let can_strike = left >= ap && a.can_afford_skill_fat(fatigue);
         for f in &field.foes {
             if b.actors[f.uid].is_airborne() != air {
                 continue;

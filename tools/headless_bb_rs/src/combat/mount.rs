@@ -990,18 +990,16 @@ fn expires(turns: &mut u8) -> bool {
 
 /// Bookkeeping of the rider's own movement. `ap_cost` was already paid.
 pub(super) fn after_move(a: &mut FlatActor, steps: i8, ap_cost: i16) {
-    let air = a.is_airborne();
-    let m = &mut a.mount;
-    if !m.riding {
+    if !a.mount.riding {
         return;
     }
+    let refund = ap_cost - a.net_move_ap(ap_cost, steps);
+    let m = &mut a.mount;
     m.moved = true;
     m.own_tile = a.tile;
     if m.light && m.refunded < 2 {
-        let tiles = i16::from(steps.max(0)).min(2 - i16::from(m.refunded));
-        m.refunded += tiles as u8;
-        // Fly-over already charged the discounted amount before movement.
-        if !air { a.ap += tiles.min((ap_cost - i16::from(steps)).max(0)); }
+        m.refunded += (steps.max(0) as u8).min(2 - m.refunded);
+        a.ap += refund;
     }
 }
 

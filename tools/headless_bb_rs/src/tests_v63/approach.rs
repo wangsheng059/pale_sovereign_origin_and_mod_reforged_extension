@@ -1,0 +1,107 @@
+//! Step-and-attack boundaries. Compare the compound action with two real
+//! commands on the same board; never allow a policy fallback to mask failure.
+use super::*;
+
+fn mounted(light: bool, points: i32, room: i32) -> FlatBattleState {
+    let mut a = unit(1, 0, 4, 4);
+    a["mt"] = json!({"on":1,"id":"bone_warhorse","fam":"horse","dur":30,"durM":30,"fatM":78,"lt":1,"swA":4});
+    a["ap"] = json!(points);
+    a["fat"] = json!(120 - room);
+    a["pAp"] = json!(5);
+    a["skSlots"] = json!([["actives.slash", 5, 10, 1, 1, 10, 9, 100, 85, 20, 0]]);
+    let mut b = board(vec![a, unit(2, 1, 4, 6)], vec![]);
+    b.actors[0].mount.light = light;
+    b
+}
+
+#[test]
+fn a_rider_spends_the_horses_stamina_and_may_use_the_refunded_point_for_the_swing() {
+    for (light, points, room) in [(true, 6, 10), (false, 7, 10), (true, 6, 50)] {
+        let b = mounted(light, points, room);
+        let dest = 4 * 18 + 5;
+        let move_then_hit = CandidateAction::with_slot(STEP_AND_ATTACK_KIND, 0, dest, 1, 0);
+        let mut separate = b.fast_clone(64);
+        let grid = crate::hex::compute_reachable(&separate, 0, points as i16);
+        assert_eq!(grid.best_ap[dest as usize], 2);
+        assert!(walk_along(&mut separate, 0, dest, &grid));
+        assert_eq!(separate.actors[0].ap, 5);
+        assert_eq!(separate.actors[0].fat, b.actors[0].fat);
+        assert!(separate.actors[0].mount.fat > b.actors[0].mount.fat);
+        let strike = CandidateAction::with_slot(ATTACK_PRIMARY_KIND, 0, dest, 1, 0);
+        assert_eq!(
+            execute_candidate_rs(&mut separate, 0, &strike, REGIME_NO_FALLBACK),
+            1
+        );
+        let mut both = b.fast_clone(64);
+        assert_eq!(
+            execute_candidate_rs(&mut both, 0, &move_then_hit, REGIME_NO_FALLBACK),
+            1,
+            "{light} {room}"
+        );
+        let summary = |z: &FlatBattleState| {
+            let a = &z.actors[0];
+            (
+                a.ap,
+                a.fat,
+                a.mount.fat,
+                a.tile,
+                a.mount.refunded,
+                z.actors[1].hp,
+                z.skill_exec_seq,
+                z.rng.state,
+            )
+        };
+        assert_eq!(summary(&both), summary(&separate));
+        assert_eq!(both.actors[0].ap, 0);
+        assert!(
+            generate_candidates_unpruned_rs(&b, 0)
+                .iter()
+                .any(|c| c.kind == STEP_AND_ATTACK_KIND && c.target_uid == 1),
+            "A usable mounted step and strike must reach the candidate list"
+        );
+    }
+}
+
+#[test]
+fn an_unaffordable_compound_order_does_not_spend_a_partial_move() {
+    for (case, mut b) in [
+        mounted(false, 6, 40),
+        mounted(true, 6, 9),
+        mounted(true, 6, 40),
+        mounted(true, 6, 40),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        match case {
+            2 => b.actors[0].mount.refunded = 2,
+            3 => b.actors[0].mount.fat = b.actors[0].mount.fat_max,
+            _ => {}
+        }
+        let before = b.actors[0];
+        let order = CandidateAction::with_slot(STEP_AND_ATTACK_KIND, 0, 4 * 18 + 5, 1, 0);
+        assert_eq!(
+            execute_candidate_rs(&mut b, 0, &order, REGIME_NO_FALLBACK),
+            0
+        );
+        let a = &b.actors[0];
+        assert_eq!(
+            (a.ap, a.fat, a.tile, a.mount.fat),
+            (before.ap, before.fat, before.tile, before.mount.fat)
+        );
+    }
+}
+
+#[test]
+fn flight_prices_the_two_discounted_steps_only_once() {
+    let mut b = mounted(true, 9, 35);
+    b.actors[0].flight.flags |= FL_FLIGHT_CAN_FLY | FL_FLIGHT_AIRBORNE;
+    for spent in 0..=2 {
+        let a = &mut b.actors[0];
+        a.mount.refunded = spent;
+        let quoted = a.fly_cost(3).0;
+        assert_eq!(quoted, 4 + i16::from(spent));
+        assert_eq!(a.net_move_ap(quoted, 3), quoted);
+        assert_eq!(a.actor_move_fatigue(9), 0);
+    }
+}

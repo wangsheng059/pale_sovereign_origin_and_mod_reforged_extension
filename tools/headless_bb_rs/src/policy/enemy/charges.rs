@@ -443,9 +443,7 @@ pub(super) fn choose(b: &FlatBattleState, uid: usize, field: &Survey, standing: 
     let grid = compute_reachable(b, uid, budget.min(a.ap));
     for tile in launch_tiles(b, uid, field, &grid, a.mount.fat_left() - mount_fat) {
         let t = tile as usize;
-        let steps = i16::from(grid.best_steps[t]);
-        let back = refund.min(steps).min((grid.best_ap[t] - steps).max(0));
-        let start = Launch { tile, ap: grid.best_ap[t] - back, fat: grid.best_fat[t] };
+        let start = Launch { tile, ap: a.net_move_ap(grid.best_ap[t], grid.best_steps[t]), fat: grid.best_fat[t] };
         if can_charge_from(b, uid, &start, false) {
             search(b, uid, field, &start, grid.best_steps[t], bar, &mut out);
         }

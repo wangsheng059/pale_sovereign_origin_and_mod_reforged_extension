@@ -143,15 +143,14 @@ fn can_hit_any_active_foe_from_c(
     if !can_pri_atk || ap_left < pri_ap_t || !a.can_afford_skill_fat(mv_fat + pri_fat_t) {
         return false;
     }
-    let t_lvl = b.map.levels[t as usize];
     for &fi in foes {
         let fe = &b.actors[fi];
         if (n_active_foes > 0 && fe.morale == MORALE_FLEEING) || fe.tile < 0 {
             continue;
         }
         let d = b.map.tile_dist(t, fe.tile);
-        let lvl_ok = pri.is_ranged || (t_lvl - b.map.levels[fe.tile as usize]).abs() <= 1;
-        if d >= pri.min_r && d <= pri.max_r && lvl_ok {
+        if pri.primary_reaches(&b.map, a, t, fe, d)
+            && b.can_pinpoint(a.uid as usize, t, fi) {
             return true;
         }
     }
@@ -1139,11 +1138,11 @@ pub(super) fn add_movement_actions(
                     }
                     let tu_chk = t as usize;
                     let tl = b.map.levels[tu_chk];
-                    let ap_l_chk = a.ap - rg.best_ap[tu_chk];
+                    let ap_l_chk = a.ap - a.net_move_ap(rg.best_ap[tu_chk], rg.best_steps[tu_chk]);
                     let (pri_ap_chk, pri_fat_chk) = pri.cost_after_move(&a, rg.best_steps[tu_chk]);
                     let can_strike_chk = can_pri_atk
                         && ap_l_chk >= pri_ap_chk
-                        && a.can_afford_skill_fat(rg.best_fat[tu_chk] + pri_fat_chk);
+                        && a.can_afford_skill_fat(a.actor_move_fatigue(rg.best_fat[tu_chk]) + pri_fat_chk);
                     let dz_chk = zoc_count_at(b, t, side);
                     let pruned_unsh_0atk_chk = !overwhelming_mopup
                         && !a.has_shield()
@@ -1188,7 +1187,7 @@ pub(super) fn add_movement_actions(
                 if t2 == a.tile || b.is_root_turn_prev_tile(uid, t2) {
                     return false;
                 }
-                let ap_l2 = a.ap - rg.best_ap[t2 as usize];
+                let ap_l2 = a.ap - a.net_move_ap(rg.best_ap[t2 as usize], rg.best_steps[t2 as usize]);
                 let ap_ok2 = if (a.flags & FL_IS_XBOW) != 0 && (a.skills & SK_RELOAD) != 0 && a.ammo > 0 {
                     if (a.flags & FL_IS_LOADED) != 0 {
                         if cur_ranged_best.0 && a.ap >= pri.ap_cost + rl_ap_chk {
@@ -1225,7 +1224,7 @@ pub(super) fn add_movement_actions(
                 continue;
             }
             let tu = t as usize;
-            let ap_left = a.ap - rg.best_ap[tu];
+            let ap_left = a.ap - a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]);
             let dz = zoc_count_at(b, t, side);
             let lvl_gain = (b.map.levels[tu] - cur_lvl) as f32;
             // Proactive safe (`dz == 0`) Bannerman aura & Inspiring Presence centering candidate (`move_cover`, kind=15)
@@ -1439,7 +1438,7 @@ pub(super) fn add_movement_actions(
                     uid,
                     t,
                     rg.best_ap[tu],
-                    rg.best_fat[tu],
+                    a.actor_move_fatigue(rg.best_fat[tu]),
                     foes,
                 ).0;
             if dz == 0
@@ -1471,7 +1470,7 @@ pub(super) fn add_movement_actions(
                 if uphill_guard_active_c && !standing_in_fire {
                     let (pri_ap_cov, pri_fat_cov) = pri.cost_after_move(&a, rg.best_steps[tu]);
                     let can_hit_cov = can_hit_any_active_foe_from_c(
-                        b, &a, &pri, foes, n_active_foes, t, ap_left, rg.best_fat[tu], pri_ap_cov, pri_fat_cov, can_pri_atk,
+                        b, &a, &pri, foes, n_active_foes, t, ap_left, a.actor_move_fatigue(rg.best_fat[tu]), pri_ap_cov, pri_fat_cov, can_pri_atk,
                     );
                     if is_empty_hill_uphill_trap_c(b, foes, t, can_hit_cov) {
                         cov_cohesion_ok = false;
@@ -1788,7 +1787,7 @@ pub(super) fn add_movement_actions(
                         let can_hit_flk = !a.is_ranged()
                             && a.disarm_turns == 0
                             && ap_left >= pri.ap_cost
-                            && a.can_afford_skill_fat(rg.best_fat[tu] + pri.fat_cost)
+                            && a.can_afford_skill_fat(a.actor_move_fatigue(rg.best_fat[tu]) + pri.fat_cost)
                             && foes.iter().any(|&fi_f| {
                                 let fe_f = &b.actors[fi_f];
                                 fe_f.alive()
@@ -1801,7 +1800,7 @@ pub(super) fn add_movement_actions(
                                     }
                             });
                         crate::policy::eval_zoc_entry_trade_ev_rs(
-                            b, uid, t, dz, ap_left, rg.best_fat[tu], None, can_hit_flk, foes, n_active_foes,
+                            b, uid, t, dz, ap_left, a.actor_move_fatigue(rg.best_fat[tu]), None, can_hit_flk, foes, n_active_foes,
                         ).veto
                     };
                 if !banner_flank_drift && !ban_flk_redundant && !r1_defer_front_flk && !flk_ev_veto && flank_sc > 12.0 {
@@ -1866,7 +1865,7 @@ pub(super) fn add_movement_actions(
                                 let can_hit_wrap = !a.is_ranged()
                                     && a.disarm_turns == 0
                                     && ap_left >= pri.ap_cost
-                                    && a.can_afford_skill_fat(rg.best_fat[tu] + pri.fat_cost)
+                                    && a.can_afford_skill_fat(a.actor_move_fatigue(rg.best_fat[tu]) + pri.fat_cost)
                                     && foes.iter().any(|&fi_w| {
                                         let fe_w = &b.actors[fi_w];
                                         fe_w.alive()
@@ -1879,7 +1878,7 @@ pub(super) fn add_movement_actions(
                                             }
                                     });
                                 crate::policy::eval_zoc_entry_trade_ev_rs(
-                                    b, uid, t, dz, ap_left, rg.best_fat[tu], None, can_hit_wrap, foes, n_active_foes,
+                                    b, uid, t, dz, ap_left, a.actor_move_fatigue(rg.best_fat[tu]), None, can_hit_wrap, foes, n_active_foes,
                                 ).veto
                             };
                         if !wrap_ev_veto && wrap_sc > 12.0 && !flk_items.iter().any(|&(_, ft)| ft == t) {
@@ -1953,8 +1952,7 @@ pub(super) fn add_movement_actions(
                         continue;
                     }
                     let d_a = b.map.tile_dist(a.tile, fe_a.tile);
-                    let dl_a = (cur_lvl - b.map.levels[fe_a.tile as usize]).abs();
-                    if d_a >= pri.min_r && d_a <= pri.max_r && dl_a <= 1 && !riposte_counter_risk_rs(b, uid, fi_a, a.tile, &pri).0 {
+                    if pri.primary_reaches(&b.map, &a, a.tile, fe_a, d_a) && b.can_pinpoint(uid, a.tile, fi_a) && !riposte_counter_risk_rs(b, uid, fi_a, a.tile, &pri).0 {
                         found_act = true;
                         break;
                     }
@@ -1970,8 +1968,8 @@ pub(super) fn add_movement_actions(
                     if b.occ_actor[tcu] >= 0 {
                         continue;
                     }
-                    let mv_ap_c = rg.best_ap[tcu];
-                    let mv_fat_c = rg.best_fat[tcu];
+                    let mv_ap_c = a.net_move_ap(rg.best_ap[tcu], rg.best_steps[tcu]);
+                    let mv_fat_c = a.actor_move_fatigue(rg.best_fat[tcu]);
                     let (pri_ap_c, pri_fat_c) = pri.cost_after_move(&a, rg.best_steps[tcu]);
                     if a.ap - mv_ap_c < pri_ap_c || !a.can_afford_skill_fat(mv_fat_c + pri_fat_c) {
                         continue;
@@ -1983,15 +1981,13 @@ pub(super) fn add_movement_actions(
                     if is_unsh_r2_chk && dz_c > 0 {
                         continue;
                     }
-                    let t_lvl_c = b.map.levels[tcu];
                     for &fi_a in foes {
                         let fe_a = &b.actors[fi_a];
                         if fe_a.morale == MORALE_FLEEING {
                             continue;
                         }
                         let d_a = b.map.tile_dist(tc, fe_a.tile);
-                        let dl_a = (t_lvl_c - b.map.levels[fe_a.tile as usize]).abs();
-                        if d_a >= pri.min_r && d_a <= pri.max_r && dl_a <= 1 && !riposte_counter_risk_rs(b, uid, fi_a, tc, &pri).0 {
+                        if pri.primary_reaches(&b.map, &a, tc, fe_a, d_a) && b.can_pinpoint(uid, tc, fi_a) && !riposte_counter_risk_rs(b, uid, fi_a, tc, &pri).0 {
                             found_act = true;
                             break 'chk_tiles;
                         }
@@ -2009,8 +2005,8 @@ pub(super) fn add_movement_actions(
             }
             let tu = t as usize;
             let is_prev_turn_tile = b.is_root_turn_prev_tile(uid, t);
-            let mv_ap = rg.best_ap[tu];
-            let mv_fat = rg.best_fat[tu];
+            let mv_ap = a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]);
+            let mv_fat = a.actor_move_fatigue(rg.best_fat[tu]);
             let ap_left = a.ap - mv_ap;
             let (pri_ap_t, pri_fat_t) = pri.cost_after_move(&a, rg.best_steps[tu]);
             let dz = zoc_count_at(b, t, side);
@@ -2178,17 +2174,9 @@ pub(super) fn add_movement_actions(
                     }
                     let df = b.map.tile_dist(t, fe.tile);
                     let dl = (t_lvl - b.map.levels[fe.tile as usize]) as i32;
-                    let max_r_eff = pri.max_r + if pri.is_ranged { dl.max(0) } else { 0 };
-                    let layer_ok = pri.is_ranged || a.same_layer(fe);
-                    let lvl_ok = if pri.is_ranged {
-                        a.is_airborne() || fe.is_airborne() || dl.abs() <= 4
-                    } else {
-                        a.is_airborne() || dl.abs() <= 1
-                    };
-                    if layer_ok
-                        && df >= pri.min_r
-                        && df <= max_r_eff
-                        && lvl_ok
+                    let lvl_ok = !pri.is_ranged || a.is_airborne() || fe.is_airborne() || dl.abs() <= 4;
+                    if pri.primary_reaches(&b.map, &a, t, fe, df)
+                        && lvl_ok && b.can_pinpoint(uid, t, fi)
                         && has_los_actors(b, uid, t, fi, fe.tile)
                         && (!pri.is_ranged || a.is_airborne() || fe.is_airborne() || b.is_root_step_ranged_los_ok(uid, t, fi))
                     {
@@ -3515,13 +3503,13 @@ pub(super) fn add_movement_actions(
                     if near_fi < 0 || (gain_d <= 0 && !rng_gains_shot) {
                         continue;
                     }
-                    let mv_ap = rg.best_ap[tu];
+                    let mv_ap = a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]);
                     let ap_left = a.ap - mv_ap;
                     if dz >= 1 && !standing_in_fire {
                         let can_strike_ch = !a.is_ranged()
                             && a.disarm_turns == 0
                             && ap_left >= pri.ap_cost
-                            && a.can_afford_skill_fat(rg.best_fat[tu] + pri.fat_cost)
+                            && a.can_afford_skill_fat(a.actor_move_fatigue(rg.best_fat[tu]) + pri.fat_cost)
                             && dst_chase_d >= pri.min_r
                             && dst_chase_d <= pri.max_r;
                         if crate::policy::eval_zoc_entry_trade_ev_rs(
@@ -3530,7 +3518,7 @@ pub(super) fn add_movement_actions(
                             t,
                             dz,
                             ap_left,
-                            rg.best_fat[tu],
+                            a.actor_move_fatigue(rg.best_fat[tu]),
                             if can_strike_ch && near_fi >= 0 { Some(near_fi as usize) } else { None },
                             can_strike_ch,
                             foes,
@@ -3654,7 +3642,7 @@ pub(super) fn add_movement_actions(
                 continue;
             }
             let t_lvl = b.map.levels[tu];
-            let mv_ap = rg.best_ap[tu];
+            let mv_ap = a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]);
             let mut nm = 99i32;
             for &fi in foes {
                 nm = nm.min(b.map.tile_dist(t, b.actors[fi].tile));
@@ -3929,8 +3917,8 @@ pub(super) fn add_movement_actions(
                     uid,
                     t,
                     dz,
-                    a.ap - rg.best_ap[tu],
-                    rg.best_fat[tu],
+                    a.ap - a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]),
+                    a.actor_move_fatigue(rg.best_fat[tu]),
                     None,
                     false,
                     foes,

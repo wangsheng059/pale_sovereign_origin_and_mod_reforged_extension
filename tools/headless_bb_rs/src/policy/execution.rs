@@ -732,8 +732,10 @@ pub fn execute_candidate_rs(b: &mut FlatBattleState, uid: usize, cand: &Candidat
                     && p.primary_reaches(&b.map, &b.actors[uid], dest, &b.actors[ti], d_dest)
                     && (!p.is_ranged || (zoc_count_at_layer(b, dest, b.actors[uid].side, air) == 0 && has_los_actors(b, uid, dest, ti, b.actors[ti].tile)));
                 let (post_ap_c, post_fat_c) = p.cost_after_move(&b.actors[uid], mv_steps);
-                let res_ok = b.actors[uid].ap >= mv_ap + post_ap_c
-                    && b.actors[uid].can_afford_skill_fat(mv_fat + post_fat_c);
+                let actor = &b.actors[uid];
+                let res_ok = actor.ap >= mv_ap
+                    && actor.ap - actor.net_move_ap(mv_ap, mv_steps) >= post_ap_c
+                    && actor.can_afford_skill_fat(actor.actor_move_fatigue(mv_fat) + post_fat_c);
                 if can_reach && geom_ok && res_ok {
                     let moved = if dest == b.actors[uid].tile {
                         true

@@ -99,7 +99,7 @@ pub(super) fn try_attacks_and_walls(
                     if t == a.tile || rg_s.best_steps[tu] != 1 || zoc_count_at(b, t, side) > 0 {
                         continue;
                     }
-                    if !a.can_afford_skill_fat(rg_s.best_fat[tu] + pri_eff_fat) {
+                    if !a.can_afford_skill_fat(a.actor_move_fatigue(rg_s.best_fat[tu]) + pri_eff_fat) {
                         continue;
                     }
                     let t_lvl_s = b.map.levels[tu];
@@ -219,10 +219,10 @@ pub(super) fn try_attacks_and_walls(
                             continue;
                         }
                         let (p_ap_t, p_fat_t) = pri.cost_after_move(&a, rg_r2.best_steps[tu]);
-                        if a.ap - rg_r2.best_ap[tu] < p_ap_t {
+                        if a.ap - a.net_move_ap(rg_r2.best_ap[tu], rg_r2.best_steps[tu]) < p_ap_t {
                             continue;
                         }
-                        if !a.can_afford_skill_fat(rg_r2.best_fat[tu] + a.active_skill_fat_cost(p_fat_t)) {
+                        if !a.can_afford_skill_fat(a.actor_move_fatigue(rg_r2.best_fat[tu]) + p_fat_t) {
                             continue;
                         }
                         let t_adj_eng = has_adj_eng_ally_e(t);

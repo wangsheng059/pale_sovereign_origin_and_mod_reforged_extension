@@ -538,12 +538,12 @@ pub(super) fn try_movement(
                     continue;
                 }
                 let tu = t as usize;
-                let ap_left = a.ap - rg.best_ap[tu];
+                let ap_left = a.ap - a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]);
                 let (pri_ap_m, pri_fat_m) = pri.cost_after_move(&a, rg.best_steps[tu]);
                 let can_afford_pri_m = a.disarm_turns == 0
                     && (!pri.is_ranged || has_usable_ammo(&a))
                     && ap_left >= pri_ap_m
-                    && a.can_afford_skill_fat(rg.best_fat[tu] + pri_fat_m);
+                    && a.can_afford_skill_fat(a.actor_move_fatigue(rg.best_fat[tu]) + pri_fat_m);
                 let can_strike_adj_pri_m = can_afford_pri_m && !pri.is_ranged && 1 >= pri.min_r && 1 <= pri.max_r;
                 // Split adjacent hostiles into melee ZoC (`dz_melee`) vs ranged targets (`dz_ranged`) per Rule #14!
                 let mut dz_melee = 0i32;
@@ -592,7 +592,7 @@ pub(super) fn try_movement(
                                         uid,
                                         t,
                                         ap_left,
-                                        rg.best_fat[tu],
+                                        a.actor_move_fatigue(rg.best_fat[tu]),
                                         eu,
                                         n_active_foes,
                                         overwhelming_m,
@@ -751,7 +751,7 @@ pub(super) fn try_movement(
                         None
                     };
                     if crate::policy::eval_zoc_entry_trade_ev_rs(
-                        b, uid, t, dz_melee, ap_left, rg.best_fat[tu], best_strike_foe_m, can_hit_after, foes, n_active_foes,
+                        b, uid, t, dz_melee, ap_left, a.actor_move_fatigue(rg.best_fat[tu]), best_strike_foe_m, can_hit_after, foes, n_active_foes,
                     ).veto {
                         continue;
                     }
@@ -1011,7 +1011,7 @@ pub(super) fn try_movement(
                         uid,
                         t,
                         rg.best_ap[tu],
-                        rg.best_fat[tu],
+                        a.actor_move_fatigue(rg.best_fat[tu]),
                         foes,
                     ).0;
                 let contested_tank_hg_b = if a.has_shield()

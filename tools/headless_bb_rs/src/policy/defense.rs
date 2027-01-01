@@ -1414,8 +1414,8 @@ pub fn can_walk_and_match_rotation_swings(
             continue;
         }
         let tu = t as usize;
-        let mv_ap = rg.best_ap[tu];
-        let mv_fat = rg.best_fat[tu];
+        let mv_ap = a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]);
+        let mv_fat = a.actor_move_fatigue(rg.best_fat[tu]);
         if mv_ap > max_walk_ap {
             continue;
         }
@@ -2856,8 +2856,8 @@ pub fn can_seize_imminent_contested_crest_ev_rs(
         if anc_cnt >= 2 && anc_t >= 0 && b.map.tile_dist(t, anc_t) > 4 && b.map.tile_dist(t, anc_t) > cur_anc_d {
             continue;
         }
-        let mv_ap = rg.best_ap[tu];
-        let mv_fat = rg.best_fat[tu];
+        let mv_ap = a.net_move_ap(rg.best_ap[tu], rg.best_steps[tu]);
+        let mv_fat = a.actor_move_fatigue(rg.best_fat[tu]);
         let ap_left = a.ap - mv_ap;
         let dz = zoc_count_at(b, t, side);
         if dz == 0 {

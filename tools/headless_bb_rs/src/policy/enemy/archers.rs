@@ -207,14 +207,11 @@ struct Way {
 
 fn ways(b: &FlatBattleState, uid: usize, field: &Survey, hurts: &[f32], grid: &ReachGrid) -> Vec<Way> {
     let a = &b.actors[uid];
-    let refund = if a.mount.light { 2 - i16::from(a.mount.refunded.min(2)) } else { 0 };
     grid.reachable[..grid.n_reach].iter().filter(|&&t| {
         grid.best_steps[t as usize] <= 4 && zoc_count_at_layer(b, t, a.side, a.is_airborne()) == 0 && !is_bad_tile(b, uid, t)
     }).map(|&tile| {
         let t = tile as usize;
-        let steps = i16::from(grid.best_steps[t]);
-        let back = refund.min(steps).min((grid.best_ap[t] - steps).max(0));
-        Way { tile, ap: grid.best_ap[t] - back, fatigue: grid.best_fat[t], harm: harm(b, uid, field, hurts, tile) }
+        Way { tile, ap: a.net_move_ap(grid.best_ap[t], grid.best_steps[t]), fatigue: grid.best_fat[t], harm: harm(b, uid, field, hurts, tile) }
     }).collect()
 }
 

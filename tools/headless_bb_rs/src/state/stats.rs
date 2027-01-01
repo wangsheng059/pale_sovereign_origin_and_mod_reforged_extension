@@ -97,7 +97,26 @@ impl FlatActor {
         self.mount.riding || self.uses_fatigue() && !self.is_uc_deathless()
     }
 
-    /// Fatigue left for movement.
+    /// The navigator must be able to pay the gross AP first. Only the
+    /// post-walk balance can fund the next command. Flight already quotes
+    /// discounted AP, whereas a light ground mount refunds at movement end.
+    #[inline]
+    pub(crate) fn net_move_ap(&self, gross: i16, steps: i8) -> i16 {
+        if !self.mount.riding || !self.mount.light || self.is_airborne() {
+            return gross;
+        }
+        let steps = i16::from(steps.max(0));
+        let eligible = (2 - i16::from(self.mount.refunded.min(2))).min(steps);
+        gross - eligible.min((gross - steps).max(0))
+    }
+
+    /// The movement grid prices the moving body. A mounted weapon attack
+    /// spends the rider's fatigue, independently of the mount's path cost.
+    #[inline]
+    pub(crate) fn actor_move_fatigue(&self, cost: i16) -> i16 {
+        if self.mount.riding || !self.moves_with_fatigue() { 0 } else { cost }
+    }
+
     #[inline]
     pub fn fly_cost(&self, steps:i8) -> (i16,i16) {
         let d=i16::from(steps.max(0));
