@@ -132,8 +132,16 @@ def paired_result(pairs):
     return result
 
 
-def compare(folder, names):
-    matches, excluded = [], []
+def same_lineup(a, b):
+    if key(a) != key(b):
+        return False
+    return all(k not in a["stats"] or k not in b["stats"] or a["stats"][k] == b["stats"][k]
+               for k in ("armorMax", "foeArmorMax"))
+
+
+def compare(folder, names, repeat_before=()):
+    matches, excluded, replaced = [], [], []
+    repeats = [row for stem in repeat_before for row in read(folder, stem)]
     for pair in names:
         left, right = pair.split("/")
         a, b = read(folder,left), read(folder,right)
@@ -142,12 +150,25 @@ def compare(folder, names):
             if x["party"] and y["party"] and x["party"] != y["party"]:
                 raise ValueError("Different party scenarios: " + pair)
             x["party"] = y["party"] = x["party"] or y["party"]
+            if not same_lineup(x, y):
+                # Accept only a unique replay of an excluded initial lineup.
+                # The engine, scenario, seed, mode and rolled stats must agree.
+                options = [r for r in repeats if r["binary"] == x["binary"] and
+                           r["party"] == y["party"] and same_lineup(r, y)]
+                if len(options) != 1:
+                    excluded.append([x,y])
+                    continue
+                replaced.append(dict(excluded=x, repeat=options[0]["file"], pairedWith=y["file"]))
+                x = options[0]
+                repeats.remove(x)
             if not (x["wait"].get("trackedAttacks") and y["wait"].get("trackedAttacks")):
                 # Avoid mixing a newly instrumented numerator with older fights.
                 for slot in (x,y):
                     for k in ("trackedAttacks","damagingAttacks","directHits"):
                         slot["wait"].pop(k,None)
-            (matches if key(x)==key(y) else excluded).append([x,y])
+            matches.append([x,y])
+    if repeats:
+        raise ValueError("Unused or ambiguous repeat: " + str([r["file"] for r in repeats]))
     results,paired = {},{}
     for mode in [0,1,2,3,None]:
         pairs = [(x,y) for x,y in matches if mode is None or x["stats"]["mode"] == mode]
@@ -155,7 +176,10 @@ def compare(folder, names):
         results[name] = [
             totals([p[i] for p in pairs]) for i in (0,1)]
         paired[name] = paired_result(pairs)
-    return dict(totals=results,paired=paired, matches=matches, excluded=excluded)
+    report = dict(totals=results,paired=paired, matches=matches, excluded=excluded)
+    if replaced:
+        report["replaced"] = replaced
+    return report
 
 
 if __name__ == "__main__":
@@ -163,7 +187,9 @@ if __name__ == "__main__":
     p.add_argument("folder",type=Path)
     p.add_argument("output",type=Path)
     p.add_argument("pairs",nargs="+",help="before/after stems")
+    p.add_argument("--repeat-before", action="append", default=[],
+                   help="One additional before-version stem for a mismatched lineup")
     args = p.parse_args()
-    report = compare(args.folder,args.pairs)
+    report = compare(args.folder,args.pairs,args.repeat_before)
     args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2),"utf8")
     print(len(report["matches"]), "matched,", len(report["excluded"]), "excluded")
