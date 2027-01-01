@@ -149,11 +149,6 @@ impl FlatActor {
         }
     }
 
-    fn belongs_to_hand(&self, i: usize) -> bool {
-        self.is_main_attack(i)
-            || matches!(self.skill_slots[i].ssid, SSID_SPEARWALL | SSID_RIPOSTE | SSID_RELOAD | SSID_RELOAD_HANDGONNE | SSID_TAKE_AIM)
-    }
-
     /// Hides the skills of the weapon in hand and shows those of the stowed one; `false` if there were none.
     fn trade_skills(&mut self) -> bool {
         let mut shown = false;
@@ -165,7 +160,7 @@ impl FlatActor {
                     self.slot_base_ap[i] = slot.ap_cost;
                     shown = true;
                 }
-            } else if self.belongs_to_hand(i) {
+            } else if self.hand_skill(i) {
                 let slot = &mut self.skill_slots[i];
                 self.slot_base_ap[i] = slot.ssid as i8;
                 slot.ssid = SSID_NONE;
@@ -186,7 +181,8 @@ impl FlatActor {
             (0..MAX_SKILL_SLOTS).rev().find(|&i| self.skill_slots[i].ssid == SSID_NONE).unwrap_or(MAX_SKILL_SLOTS - 1)
         };
         self.skill_slots[i] = SkillSlot {
-            ssid: if ranged { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE },
+            ssid: if w.kind == BAG_WEP_HANDGONNE { SSID_FIRE_HANDGONNE }
+                else if ranged { SSID_PRIMARY_RANGED } else { SSID_PRIMARY_MELEE },
             ap_cost: w.ap_cost,
             fat_cost: w.fat_cost,
             min_r: w.min_r as i8,
@@ -194,7 +190,8 @@ impl FlatActor {
             hit_bonus: w.hit(),
             dmg_mult_pct: 100,
             arm_mult_pct: 0,
-            flags: SSLOT_FL_ATK | SSLOT_FL_USABLE | SSLOT_FL_LIVE_CHECKED | if ranged { SSLOT_FL_RANGED } else { 0 },
+            flags: SSLOT_FL_ATK | SSLOT_FL_USABLE | SSLOT_FL_LIVE_CHECKED | if ranged { SSLOT_FL_RANGED } else { 0 }
+                | if w.kind == BAG_WEP_HANDGONNE { SSLOT_FL_AOE } else { 0 },
             dir_mult_pct: w.dir_mult_pct,
             sec_flags: 0,
         }.with_sec_flags16(if w.is_throwing_spear() { SEC_FL_SHIELD_BREAK } else { 0 });
@@ -220,11 +217,18 @@ impl FlatActor {
         self.bag_weapons[0] = if self.pri_is_wep != 0 { old } else { BagWeaponSlot::default() };
         self.n_bag_weapons = u8::from(self.pri_is_wep != 0);
         self.pri_is_wep = 1;
-        if !self.trade_skills() {
+        self.change_hand_grant(i);
+        self.bag_grants[0] = self.bag_grants[i];
+        let restored = self.trade_skills();
+        if !restored {
             self.push_only_attack(&new);
         }
         self.take_in_hand(&new, old.reach());
+        self.finish_hand_grant(restored);
         self.skills = self.skills & !HAND_SKILLS | self.shown_skills();
+        if self.flags2 & FL2_HAS_FIREARM != 0 || self.flags & FL_IS_XBOW != 0 {
+            self.skills |= SK_RELOAD;
+        }
         self.set_double_grip(true);
         self.quick_hands_spent = 1;
         self.sim_swapped_in_turn = 1;

@@ -612,3 +612,100 @@ F.channelSnapshotJson <- function( actor, visibleIDs=null )
     if (id in E.RoundUses) info.lastFreeze <- E.RoundUses[id];
     return ",\"el\":{"+this.jsonFields(info)+",\"weapon\":"+this.channelWeaponJson(actor,hand)+"}";
 };
+
+// Mirror the Reforged weapon group and tier rules without equipping a real
+// item, firing hooks, consuming RNG, or removing a learned perk.
+F.weaponGrantPlan <- function(actor)
+{
+    local skills=actor.getSkills(), master=skills.getSkillByID("perk.rf_weapon_master");
+    if (master==null || ::MSU.isNull(master) || master.isGarbage()) return null;
+    local plan={old=[], groups=[], tiers=[false,false,false]}, tree=actor.getPerkTree();
+    foreach (id in master.m.PerksAdded)
+    {
+        local effect=skills.getSkillByID(id);
+        if (effect!=null && !::MSU.isNull(effect) && !effect.isGarbage() && !effect.m.IsSerialized)
+            plan.old.push(id);
+    }
+    foreach (name,kind in ::Const.Items.WeaponType)
+    {
+        local key=name=="Firearm"?"crossbow":name.tolower();
+        local pg=::DynamicPerks.PerkGroups.findById("pg.rf_"+key);
+        if (pg==null) continue;
+        local own=tree.hasPerkGroup(pg.getID()), rows=pg.getTree();
+        plan.groups.push({key=key,kind=kind,own=own,rows=rows});
+        if (!own) continue;
+        foreach (i,row in rows)
+            foreach (id in row)
+                if (skills.hasSkill(id)) plan.tiers[i<3?0:i==3?1:2]=true;
+    }
+    return plan;
+};
+
+F.handGrantJson <- function(actor, item, plan, held=false)
+{
+    local skills=actor.getSkills(), added=[], groups=[], fields={};
+    if (plan!=null)
+    {
+        if (held) added=plan.old;
+        else
+        {
+            foreach (g in plan.groups)
+                if (item.isWeaponType(g.kind) && groups.find(g.key)==null) groups.push(g.key);
+            foreach (g in plan.groups)
+            {
+                if (!g.own || groups.find(g.key)==null) continue;
+                local seen=[false,false,false];
+                foreach (i,row in g.rows)
+                {
+                    local t=i<3?0:i==3?1:2;
+                    if (!row.len() || seen[t] || !plan.tiers[t] || (t==2 && groups.len()!=1)) continue;
+                    seen[t]=true;
+                    local id=row[0];
+                    if (added.find(id)==null && (!skills.hasSkill(id) || plan.old.find(id)!=null)) added.push(id);
+                }
+            }
+        }
+    }
+    if (added.len())
+    {
+        fields.grants <- [];
+        foreach (id in added) fields.grants.push("\""+id+"\"");
+    }
+    if (item!=null && item!=-1)
+    {
+        local wt=::Const.Items.WeaponType;
+        if ((item.isWeaponType(wt.Crossbow) || item.isWeaponType(wt.Firearm)) && ::MSU.isIn("isLoaded",item,true))
+            fields.aim <- 1;
+        if (item.isItemType(::Const.Items.ItemType.MeleeWeapon))
+        {
+            local M=::PaleSovereign.Mounts, sk=M.getSlayTemplate(item);
+            // Bagged axes may have already detached their active skills.
+            if (sk!=null || item.getID() in M.SlayAxes)
+            {
+                local ap=6, fat=15, range=item.getRangeMax(), direct=item.m.DirectDamageMult;
+                local spec="perk.mastery.axe";
+                if (sk!=null)
+                {
+                    ap=sk.getBaseValue("ActionPointCost");
+                    fat=sk.getBaseValue("FatigueCost");
+                    range=sk.getBaseValue("MaxRange");
+                    direct=sk.getBaseValue("DirectDamageMult");
+                    local skill=sk.getID();
+                    if (["actives.rf_voulge_cleave","actives.rf_gouge","actives.cleave","actives.rf_great_cleave","actives.rf_heavy_cleave"].find(skill)!=null) spec="perk.mastery.cleaver";
+                    else if (item.isWeaponType(wt.Polearm)) spec="perk.mastery.polearm";
+                    else if (item.isWeaponType(wt.Sword)) spec="perk.mastery.sword";
+                    try { spec=sk.m.ApplyAxeMastery?"perk.mastery.axe":"perk.mastery.polearm"; } catch (ignored) {}
+                }
+                else if (item.ClassName in this.MainAttackByScript)
+                {
+                    local cost=this.MainAttackByScript[item.ClassName];
+                    ap=cost[0];fat=cost[1];
+                }
+                local trained=added.find(spec)!=null || (skills.hasSkill(spec) && (plan==null || plan.old.find(spec)==null));
+                local mult=actor.getCurrentProperties().FatigueEffectMult*(trained ? ::Const.Combat.WeaponSpecFatigueMult:1.0);
+                fields.slay <- [ap.tointeger(),::Math.ceil((fat+5)*mult).tointeger(),range.tointeger(),::Math.round(direct*100).tointeger()];
+            }
+        }
+    }
+    return "{"+this.jsonFields(fields)+"}";
+};

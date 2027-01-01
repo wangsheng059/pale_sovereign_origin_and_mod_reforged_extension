@@ -612,3 +612,4 @@ mod launch;
 mod support;
 mod features;
 mod taming;
+mod weapon_change;

@@ -5,7 +5,8 @@ local F = A.Frontline;
 // Perks the engine has a rule for and no other field tells it about. They go by name.
 // Not perk.rf_target_practice: the hit bonus of the shots in skSlots holds it already.
 F.PerksByName <- ["perk.fast_adaption", "perk.anticipation", "perk.mastery.sword", "perk.mastery.mace", "perk.mastery.dagger",
-    "perk.mastery.axe", "perk.mastery.polearm"];
+    "perk.mastery.axe", "perk.mastery.polearm", "perk.mastery.bow", "perk.mastery.crossbow",
+    "perk.mastery.hammer", "perk.mastery.cleaver", "perk.mastery.flail", "perk.mastery.spear"];
 
 F.serializeActorPerksR5Json <- function( _ctx )
 {

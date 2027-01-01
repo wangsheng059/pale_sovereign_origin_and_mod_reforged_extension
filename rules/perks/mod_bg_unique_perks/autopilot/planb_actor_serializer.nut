@@ -1542,7 +1542,8 @@ F.serializeActorBagJson <- function( _ctx )
         local gcEqSk = uSk.getSkillByID("actives.rf_throw_grave_chill_bomb");
         if (gcEqSk != null && !gcEqSk.isHidden() && gcEqSk.isUsable())
             equipBombM = equipBombM | 128;
-        local bagSlotArr = [];
+        local bagSlotArr = [], grantPlan=null;
+        try { grantPlan=this.weaponGrantPlan(u); } catch (ignoreGrant) {}
         foreach (bi in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
         {
             if (bi == null) continue;
@@ -1581,11 +1582,11 @@ F.serializeActorBagJson <- function( _ctx )
             local isJ = (bid.find("javelin") != null || bid.find("throwing_axe") != null);
             local isD = (bid.find("dagger") != null || bid.find("rondel") != null || bid.find("qatal") != null);
             local isW = (bid.find("whip") != null);
-            local isHG = (bid.find("handgonne") != null || bid.find("firelance") != null);
+            local isHG = bid.find("handgonne") != null;
             try { if (!isP && bi.isWeaponType(::Const.Items.WeaponType.Polearm)) isP = true; } catch (eBP1) {}
             try { if (!isJ && bi.isWeaponType(::Const.Items.WeaponType.Throwing)) isJ = true; } catch (eBP2) {}
             try { if (!isD && bi.isWeaponType(::Const.Items.WeaponType.Dagger)) isD = true; } catch (eBP3) {}
-            try { if (!isHG && bi.isWeaponType(::Const.Items.WeaponType.Firearm)) isHG = true; } catch (eBP4) {}
+            try { if (!isHG && bi.isWeaponType(::Const.Items.WeaponType.Firearm) && ::MSU.isIn("isLoaded",bi,true)) isHG = true; } catch (eBP4) {}
             if (bid == "tool.throwing_net" || bid == "tool.reinforced_throwing_net")
             {
                 bNet = true; ++bNetCount;
@@ -1677,10 +1678,35 @@ F.serializeActorBagJson <- function( _ctx )
                 else if (bKind == 5) { bAp = 4; bFat = 12; bRMin = 1; bRMax = 3; }
                 else if (bIs2H == 1) { bAp = 6; bFat = 15; }
                 local bfl = (bIs2H ? 1 : 0) | (bIsRng ? 2 : 0) | (hgLoaded ? 4 : 0) | (bKind == 4 ? 8 : 0) | (isTSpear ? 64 : 0);
+                local bGrant="{}";
+                try { bGrant=this.handGrantJson(u,bi,grantPlan); } catch (ignoreItemGrant) {}
+                if (bi.isWeaponType(::Const.Items.WeaponType.Bow)) bfl = bfl | 16;
+                if (bi.isWeaponType(::Const.Items.WeaponType.Crossbow)) bfl = bfl | 32;
+                if ((bfl & 48)!=0 || bKind==4)
+                {
+                    try {
+                        if ((bfl & 48)!=0 && ::MSU.isIn("isLoaded",bi,true) && bi.isLoaded()) bfl = bfl | 4;
+                        local need = (bfl & 16)!=0 ? ::Const.Items.AmmoType.Arrows :
+                            (bfl & 32)!=0 ? ::Const.Items.AmmoType.Bolts : ::Const.Items.AmmoType.Powder;
+                        local reserve = 0, quiver = u.getItems().getItemAtSlot(::Const.ItemSlot.Ammo);
+                        if (quiver!=null && quiver!=-1 && quiver.getAmmoType()==need) reserve+=quiver.getAmmo();
+                        foreach (ammoItem in u.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))
+                            if (ammoItem!=null && ammoItem.isItemType(::Const.Items.ItemType.Ammo) && ammoItem.getAmmoType()==need)
+                                reserve+=ammoItem.getAmmo();
+                        bAmmo=::Math.min(60,reserve.tointeger());
+                        if ((bfl & 48)!=0)
+                        {
+                            bfl=bfl | 2;
+                            bRMax=bi.getRangeMax();
+                            bAp=(bfl & 32)!=0 ? 3 : 4;
+                            bFat=(bfl & 32)!=0 ? 5 : 15;
+                        }
+                    } catch (ignoreReserve) {}
+                }
                 local bTypes = 0, bReach = -1;
                 try { bTypes = this.weaponTypeBits(bi); } catch (eBTy) {}
                 try { bReach = bi.m.Reach.tointeger(); } catch (eBRe) {}
-                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "," + bTypes + "," + bReach + "," + this.channelWeaponJson(u, bi) + "," + bi.getInstanceID() + "]");
+                bagSlotArr.push("[" + bKind + "," + bAp + "," + bFat + "," + bRMin + "," + bRMax + "," + bHitB + "," + bdMin + "," + bdMax + "," + bArmP + "," + bDirP + "," + bAmmo + "," + bfl + "," + bTypes + "," + bReach + "," + this.channelWeaponJson(u, bi) + "," + bi.getInstanceID() + "," + bGrant + "]");
             }
         }
         local onlyInBagM = bagBombM & (~(equipBombM & 159));
@@ -1737,6 +1763,7 @@ F.serializeActorBagJson <- function( _ctx )
         if (bagBombLightM != 0) s += ",\"bagBombLight\":" + bagBombLightM;
         if (bagSlotArr.len() > 0)
         {
+            try { s += ",\"handGrant\":"+this.handGrantJson(u,curMainS,grantPlan,true); } catch (ignoreHandGrant) {}
             local bsBuf = "";
             foreach (bi2, bsItem in bagSlotArr) bsBuf += (bi2 > 0 ? "," : "") + bsItem;
             s += ",\"bagSlots\":[" + bsBuf + "]";

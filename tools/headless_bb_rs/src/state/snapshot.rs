@@ -1198,6 +1198,7 @@ pub fn parse_snapshot_json(json_str: &str, rng_seed: u64) -> Result<FlatBattleSt
             }
             a.load_enemy_contact(a_val, &state);
             a.load_elements(a_val, state.round);
+            a.load_hand_grants(a_val);
             a.load_frontier(a_val, state.round);
             state.actors[uid] = a;
             if t_idx >= 0 && (t_idx as usize) < n_tiles {

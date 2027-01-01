@@ -978,7 +978,8 @@ impl FlatActor {
             return None;
         }
         let n = usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS);
-        (0..n).find(|&i| self.slot_wep_meta[i] & SWEP_SLAY_MOUNT != 0)
+        (0..n).find(|&i| self.skill_slots[i].ssid != SSID_NONE
+            && self.slot_wep_meta[i] & (SWEP_SLAY_MOUNT | SWEP_OFFHAND_ITEM) == SWEP_SLAY_MOUNT)
     }
 
     /// Return the equipped actor's secondary single-target attack slot paired with its `SDMG_*` metadata.
@@ -1531,7 +1532,10 @@ impl FlatActor {
             || self.is_live_slot_root_unusable(sid) {
             return None;
         }
-        Some(if gun { self.slot_ap_fat(sid, 6, 15) } else { self.bolt_reload_cost() })
+        Some(if gun {
+            let trained = !self.crossbow_mastery_known || self.perks & PERK_MAST_XBOW != 0;
+            self.slot_ap_fat(sid, if trained { 6 } else { 9 }, if trained { 15 } else { 20 })
+        } else { self.bolt_reload_cost() })
     }
 
     #[inline]

@@ -280,7 +280,7 @@ impl FlatActor {
 
     fn drop_main_attacks(&mut self) {
         for i in 0..usize::from(self.n_skill_slots).min(MAX_SKILL_SLOTS) {
-            if self.is_main_attack(i) {
+            if self.hand_skill(i) {
                 self.skill_slots[i] = SkillSlot::default();
                 self.slot_dmg_meta[i] = 0;
                 self.slot_wep_meta[i] = 0;
@@ -362,6 +362,7 @@ impl FlatActor {
             };
         }
         if let Some(j) = new.bag_slot.map(usize::from).filter(|&j| j < usize::from(self.n_bag_weapons)) {
+            self.change_hand_grant(j);
             self.bag_weapons[j] = self.weapon_in_hand();
             std::mem::swap(&mut self.elem.weapon, &mut self.elem.bag[j]);
         } else {
@@ -434,6 +435,11 @@ impl FlatActor {
             }
         }
         self.skills |= SK_PRIMARY_MELEE;
+        if new.bag_slot.is_some_and(|j| j < self.n_bag_weapons) {
+            self.finish_hand_grant(false);
+        } else {
+            self.tac_abil_mask &= !(TAC_RF_BEARDED_BLADE | TAC_HOOK_SHIELD);
+        }
         if self.lance.held && !riding {
             self.grip_lance(rules, false);
         }
