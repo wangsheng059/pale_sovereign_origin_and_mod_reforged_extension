@@ -2,7 +2,8 @@
             // initiative, distance, weapon or ally specified by the fixture.
             local probe = "DUEL_CASE";
             local us = [], them = [];
-            local pinned = probe == "pinned", pair = probe == "pair" || probe == "shred" || probe == "surround";
+            local linkCase = probe == "fangs" || probe == "no_fangs";
+            local pinned = probe == "pinned", pair = probe == "pair" || probe == "shred" || probe == "surround" || linkCase;
             local adjacent = probe == "contact" || pinned || pair || probe == "riposte";
             local lead = soldier(pinned ? "bow" : (pair ? "guard" : "axe"), sx, sy + 2);
             us.push(lead);
@@ -15,7 +16,13 @@
             foe.getBaseProperties().Stamina = 170;
             foe.getSkills().onCombatStarted();
             them.push(ready(foe));
-            if (pair) us.push(soldier("hammer",sx+(probe == "shred" ? 1 : 0),sy+(probe == "surround" ? 5 : 3)));
+            if (linkCase) {
+                local leader = soldier("guard",sx-2,sy+5);
+                us.push(leader);
+                if (!lead.getSkills().hasSkill("trait.craven")) lead.getSkills().add(::new("scripts/skills/traits/craven_trait"));
+                if (probe == "fangs") T.givePerk(leader,"scripts/skills/perks/perk_bgp_flaws_to_fangs");
+                lead.getFlags().set("TestFangs",true);
+            } else if (pair) us.push(soldier("hammer",sx+(probe == "shred" ? 1 : 0),sy+(probe == "surround" ? 5 : 3)));
             if (probe == "riposte") foe.getSkills().add(::new("scripts/skills/effects/riposte_effect"));
             local function speed(u, expected) {
                 u.getBaseProperties().Initiative += expected - u.getInitiative();
@@ -24,7 +31,7 @@
             speed(foe,80);
             speed(lead,probe == "slow" ? 89 : 185);
             if (pair) speed(us[1],120);
-            if (probe == "shred" || probe == "surround") {
+            if (probe == "shred" || probe == "surround" || linkCase) {
                 speed(foe,220);
                 lead.getBaseProperties().MeleeSkill = 65;
                 lead.getSkills().update();
@@ -42,7 +49,7 @@
             T.lightArena();
             c.eq(lead.getTile().getDistanceTo(foe.getTile()),adjacent?1:4,"duel distance");
             c.eq(lead.getTurnOrderInitiative() > foe.getTurnOrderInitiative(),
-                probe != "shred" && probe != "surround","ordered fixture");
+                probe != "shred" && probe != "surround" && !linkCase,"ordered fixture");
             if (pinned && job.Mode == 2 && PF.Rollout.ServerOnline && "privateBoundSidearm" in PF) {
                 local sword = null;
                 foreach (item in lead.getItems().getAllItemsAtSlot(::Const.ItemSlot.Bag))

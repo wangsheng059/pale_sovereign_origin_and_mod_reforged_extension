@@ -22,6 +22,30 @@
             + " " + event + " " + u.getActionPoints() + " " + u.getFatigue() + " " + u.getInitiative()
             + " " + u.getHitpoints() + " " + u.isWaitActionSpent() + " " + detail);
     }
+    mod.hook("scripts/skills/effects/bgp_command_link_effect",function(q) {
+        q.onAnySkillUsed = @(__original) function(skill, target, properties) {
+            local observed = bench.Active && skill != null && skill.isAttack() && this.m.Flaws
+                && this.m.WaitRound == ::BGP.getRound() && this.getContainer() != null
+                && this.getContainer().getActor().getFlags().has("TestFangs");
+            if (!observed) return __original(skill,target,properties);
+            local m = properties.MeleeSkill, r = properties.RangedSkill, h = properties.HitChance[::Const.BodyPart.Head];
+            local result = __original(skill,target,properties);
+            local who = this.getContainer().getActor(), key = "link " + who.getID() + "/" + ::Time.getRound();
+            if (!(key in tacticalReasons)) {
+                tacticalReasons[key] <- true;
+                waitLog(who,"fangs","" + (properties.MeleeSkill-m) + "/" + (properties.RangedSkill-r)
+                    + "/" + (properties.HitChance[::Const.BodyPart.Head]-h));
+            }
+            return result;
+        };
+        q.consumeWaitBonus = @(__original) function(skill) {
+            local ready = this.m.WaitRound == ::BGP.getRound();
+            local result = __original(skill);
+            if (bench.Active && ready && this.m.WaitRound == -1 && this.getContainer() != null)
+                waitLog(this.getContainer().getActor(),"fangsUsed",skill.getID());
+            return result;
+        };
+    });
     mod.hook("scripts/entity/tactical/actor", function(q) {
         q.onTurnStart = @(__original) function() {
             local ret = __original();

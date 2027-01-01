@@ -17,6 +17,8 @@ import run_suite as suite
 OUT = ROOT / "dist/private_plan_b_results"
 DUELS = ("quick","slow","contact","pinned","pair","riposte","extra","relentless")
 COOP = ("shred","surround","stagger")
+PERK_CASES = ("no_fangs","fangs")
+SERIES = {"tempo":DUELS, "coop":COOP, "perks":PERK_CASES}
 
 
 HUD_CHECK = r"""
@@ -56,11 +58,11 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
             ''' + anchor)
         else:
             src = field.infantry_source(src)
-            if party in (*DUELS,*COOP,"tempo","coop"):
+            if party in (*DUELS,*COOP,*PERK_CASES,*SERIES):
                 i = src.index("            local us=[], them=[];")
                 j = src.index('            foreach (u in us)',i)
                 body = Path(__file__).with_name("wait_duel.nut").read_text("utf8")
-                fixture = body.replace('"DUEL_CASE"', 'job.Form.ID') if party in ("tempo","coop") else body.replace("DUEL_CASE",party)
+                fixture = body.replace('"DUEL_CASE"', 'job.Form.ID') if party in SERIES else body.replace("DUEL_CASE",party)
                 src = src[:i] + fixture + "\n" + src[j:]
             if party == "arsenal":
                 from client import once
@@ -143,8 +145,8 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
     if wait_trace:
         from client import once
         src = once(src, "Form=formations[0], Seed=37001", f"Form=formations[{formation}], Seed={seed}")
-        if party in ("tempo","coop"):
-            tests = COOP if party == "coop" else DUELS
+        if party in SERIES:
+            tests = SERIES[party]
             src = once(src, f'jobs.push({{ Form=formations[0], Seed={seed}, Mode=m, Stage="rider" }});',
                        f'foreach (test in {json.dumps(tests)}) jobs.push({{Form={{ID=test}},Seed={seed},Mode=m,Stage="rider"}});')
         if extra_seeds:
@@ -173,6 +175,13 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
                 if (::Time.getRound()''')
         src = once(src, 'bench.Active = true;', '''bench.Active = true;
             ::logInfo("[PrivatePB] trial " + job.Mode + " " + job.Seed + " " + job.Form.ID);''')
+        if party in ("perks",*PERK_CASES):
+            src = once(src, "tsb.m.CurrentEntities.clear();", '''::BGP.ensureCommandLinks();
+            us[0].getSkills().update();
+            local link = us[0].getSkills().getSkillByID("effects.bgp_command_link");
+            c.ok(link != null && link.hasAny(::BGP.FlawsCoward), "live craven recipient");
+            c.eq(link.m.Flaws, probe == "fangs", "living commander eligibility");
+            tsb.m.CurrentEntities.clear();''')
         src = once(src, 'T.logPair("plan_a_"', '''foreach (k, v in stats) ::logInfo("[PrivatePB] stat " + k + "=" + v);
                 T.logPair("plan_a_"''')
         if rounds > 6:
@@ -256,7 +265,7 @@ def run(args):
                 return raw
             suite.finish_game = collect
             try:
-                size = len(args.modes) * {"tempo":len(DUELS),"coop":len(COOP)}.get(args.party,1)
+                size = len(args.modes) * len(SERIES.get(args.party,(args.party,)))
                 size *= 1 + len(args.extra_seeds)
                 result = suite.run_live_once("gprivatepb", 240 + size*max(180,args.rounds*30), 150)
                 if not result["rc"] and len(result["pairs"]) != size:
@@ -304,12 +313,12 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=37001)
     parser.add_argument("--extra-seeds",type=int,nargs="+",default=[],help="Additional paired seeds in one protected launch")
     parser.add_argument("--formation", type=int, choices=range(3), default=0)
-    parser.add_argument("--party", choices=("mixed","guardian","infantry","arsenal","necro","tempo","coop",*DUELS,*COOP), default="mixed")
+    parser.add_argument("--party", choices=("mixed","guardian","infantry","arsenal","necro",*SERIES,*DUELS,*COOP,*PERK_CASES), default="mixed")
     parser.add_argument("--affixes",action="store_true",help="Affixed isolated weapon verification only")
     args = parser.parse_args()
     if args.affixes and (not args.wait_trace or args.party != "pinned"):
         parser.error("--affixes requires --party pinned --wait-trace")
-    if args.party in ("tempo","coop") and not args.wait_trace:
+    if args.party in SERIES and not args.wait_trace:
         parser.error("Multiple fixtures require --wait-trace")
     if args.extra_seeds and (not args.wait_trace or args.drop or
             len(set([args.seed,*args.extra_seeds])) != len(args.extra_seeds)+1):
