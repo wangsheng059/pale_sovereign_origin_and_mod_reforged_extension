@@ -1971,7 +1971,13 @@ fn run_wave_batched_puct_gen79(
         s2_max_waves_base
     };
     let paired_min = if compare_orders { early_floor as usize } else { 3 };
-    let s2_warm_waves: u32 = (paired_min * n_cont).div_ceil(n_pairs).max(1) as u32;
+    // For symmetric verification the baseline does not depend on the
+    // challenger. Evaluate it once per common seed, then pair each challenger
+    // with that exact state. Never share a trajectory across seeds or beliefs.
+    let share_warm = compare_orders && n_cont > 1;
+    let warm_rows = (2 * n_pairs / (n_cont + 1)).max(1);
+    let s2_warm_waves: u32 = if share_warm { paired_min.div_ceil(warm_rows) }
+        else { (paired_min * n_cont).div_ceil(n_pairs).max(1) } as u32;
     let t_s2 = Instant::now();
     // Precompute engaged unit count & active foes for dynamic critical-turn budget extension / wide-budget endgame early-stop
     let root_side_s2 = if root_uid < beliefs[0].n_actors { beliefs[0].actors[root_uid].side } else { 0 };
@@ -2021,7 +2027,7 @@ fn run_wave_batched_puct_gen79(
             && wave >= s2_warm_waves
             && g_total_pairs >= (n_cont as u32) * 8
         {
-            let base_win_est = g_win0_sum / (g_total_pairs as f64);
+            let base_win_est = g_win0_sum / (g_pair_n[0].max(1) as f64);
             let mut max_abs_dcd = 0.0f64;
             for &a in &contenders {
                 let na = g_pair_n[a];
@@ -2070,7 +2076,7 @@ fn run_wave_batched_puct_gen79(
         if s2_halving && !s2_halved && contenders.len() > 3 && wave >= s2_warm_waves {
             let should_halve = if sim_cap > 0 {
                 let s2_budget_sims = sim_cap.saturating_sub(s1_tot).max(16);
-                let s2_done_sims = g_total_pairs.saturating_mul(2);
+                let s2_done_sims = g_total_pairs.saturating_add(g_pair_n[0]);
                 s2_done_sims >= (s2_budget_sims / 4).max((contenders.len() as u32) * 4)
             } else {
                 let s1_ms = elapsed_now.saturating_sub(s2_elapsed);
@@ -2168,9 +2174,17 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
-        let mut chosen_alts = Vec::with_capacity(n_pairs);
+        let shared = share_warm && wave < s2_warm_waves;
+        let width = if shared { n_cont + 1 } else { 2 };
+        let rows = if shared { warm_rows } else { n_pairs };
+        let trials = rows * (width - 1);
+        let mut chosen_alts = Vec::with_capacity(trials);
         let mut vloss = vec![0u32; k];
-        for pi in 0..n_pairs {
+        for pi in 0..trials {
+            if shared {
+                chosen_alts.push(contenders[pi % n_cont]);
+                continue;
+            }
             if cover && wave >= s2_warm_waves && pi < n_pairs / 2 {
                 if let Some(a) = coverage_slot(&contenders, &g_pair_n, &vloss) {
                     vloss[a] += 1;
@@ -2210,35 +2224,31 @@ fn run_wave_batched_puct_gen79(
         // WITH Zero-Bias Symmetric Enemy HVT Min-Node Guard (arm 0 NEVER faces a stronger Min-node adversary on
         // the same HVT than alt does due to visit imbalance; alt's new Min nodes are probed & updated live!).
         let s2_allow_probe = !s2_sym_crn && enable_enemy_min_nodes && wave < s2_warm_waves;
-        // The warm schedule cycles arms, not beliefs. Advancing the belief
-        // once per cycle prevents even-width sets from seeing only odd/even
-        // samples. Both sides of a pair retain the same independent seed.
-        let sample_for = |index: usize| if compare_orders && wave < s2_warm_waves {
-            index / n_cont
-        } else { index };
+        let assignment = |i: usize| {
+            let row = i / width;
+            let seat = i % width;
+            let sample = (wave as usize) * rows + row;
+            let arm = if seat == 0 { 0 } else { chosen_alts[row * (width-1) + seat - 1] };
+            let seed = rng_seed ^ ((sample as u64 + 10001).wrapping_mul(104_729));
+            (arm, sample, seed, resolve_enemy_regime(enemy_aggro_mode, sample % nb))
+        };
         let slowest = std::sync::atomic::AtomicU64::new(0);
         let t_td2 = if prof_on { Some(Instant::now()) } else { None };
-        // Independent work items, deterministic indexed collection: 2*i is always
-        // the base, 2*i+1 its alternative. Both draw from the same belief and seed.
-        let mut descended: Vec<DescendResult> = slots[..2 * n_pairs]
+        // The first job in every row is the reference. All challengers in
+        // the row use its belief, opponent and seed, never its mutable state.
+        let mut descended: Vec<DescendResult> = slots[..rows * width]
             .par_iter_mut().enumerate()
             .map(|(index, slot)| {
-                let pi = index / 2;
-                let is_alt = index % 2 != 0;
                 let _timer = prof_on.then(|| TaskClock { start: Instant::now(), longest_ns: &slowest });
-                let pair_idx = (wave as usize) * n_pairs + pi;
-                let sync_seed = rng_seed
-                    ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
-                let sample = sample_for(pair_idx);
+                let (arm, sample, sync_seed, e_rg) = assignment(index);
                 let bel = &beliefs[sample % bel_len];
-                let e_rg = resolve_enemy_regime(enemy_aggro_mode, sample % nb);
-                let alt = chosen_alts[pi];
-                let arm = if is_alt { alt } else { 0 };
                 if s2_sym_crn {
                     return descend_stage2_symmetric(slot.take(), bel, root_uid, arm, &cands[arm], fallback_regime, sync_seed);
                 }
                 // Symmetry Guard: if arm 0 and alt both lead to the SAME Enemy HVT Min node, hold arm 0's Min-node
                 // deviation until alt's matching Min node is also matured (`total_visits >= 6`).
+                let alt = chosen_alts[index / 2];
+                let is_alt = index % 2 != 0;
                 let mut allow_min = enable_enemy_min_nodes;
                 if !is_alt && enable_enemy_min_nodes {
                     if let (Some(c0), Some(ca)) = (arena[0].children[0], arena[0].children[alt]) {
@@ -2347,58 +2357,61 @@ fn run_wave_batched_puct_gen79(
             }
         }
 
-        let mut jobs: Vec<LeafJob> = Vec::with_capacity(n_pairs * 2);
-        for (pi, [d0, da]) in descended.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-            let pair_idx = (wave as usize) * n_pairs + pi;
-            let sync_seed = rng_seed
-                ^ ((pair_idx as u64 + 10001).wrapping_mul(104_729));
-            let e_rg = resolve_enemy_regime(enemy_aggro_mode, sample_for(pair_idx) % nb);
-            for (ra, d) in [(0usize, d0), (chosen_alts[pi], da)] {
-                let mut extra_step: Option<(usize, CandidateAction)> = None;
-                if !d.is_terminal {
-                    if let Some((pn, pa, nu, true, _)) = d.pending_expand.take() {
-                        if let Some(cidx) = arena[pn].children[pa].filter(|&idx| arena[idx].matches_activation(&d.state, nu, true)) {
-                            let c_arm = arena[cidx].select_min_stage2(false, true);
-                            d.path.push((cidx, c_arm));
-                            d.depth += 1;
-                            extra_step = Some((nu, arena[cidx].cands[c_arm]));
-                        } else {
-                            finish_popped_actor_turn(&mut d.state, nu, e_rg, sync_seed);
-                        }
+        let mut jobs: Vec<LeafJob> = Vec::with_capacity(descended.len());
+        for (i,d) in descended.iter_mut().enumerate() {
+            let (ra, _, sync_seed, e_rg) = assignment(i);
+            let mut extra_step: Option<(usize, CandidateAction)> = None;
+            if !d.is_terminal {
+                if let Some((pn, pa, nu, true, _)) = d.pending_expand.take() {
+                    if let Some(cidx) = arena[pn].children[pa].filter(|&idx| arena[idx].matches_activation(&d.state, nu, true)) {
+                        let c_arm = arena[cidx].select_min_stage2(false, true);
+                        d.path.push((cidx, c_arm));
+                        d.depth += 1;
+                        extra_step = Some((nu, arena[cidx].cands[c_arm]));
+                    } else {
+                        finish_popped_actor_turn(&mut d.state, nu, e_rg, sync_seed);
                     }
                 }
-                jobs.push(LeafJob {
-                    root_arm: ra,
-                    sync_seed,
-                    enemy_regime: e_rg,
-                    state: &mut d.state,
-                    path: &d.path,
-                    depth: d.depth,
-                    is_terminal: d.is_terminal,
-                    term_score: d.term_score,
-                    extra_step,
-                    nn_val_opt: None,
-                    final_score: d.term_score,
-                    truncated: false,
-                });
             }
+            jobs.push(LeafJob {
+                root_arm: ra,
+                sync_seed,
+                enemy_regime: e_rg,
+                state: &mut d.state,
+                path: &d.path,
+                depth: d.depth,
+                is_terminal: d.is_terminal,
+                term_score: d.term_score,
+                extra_step,
+                nn_val_opt: None,
+                final_score: d.term_score,
+                truncated: false,
+            });
         }
 
         if !eval_leaf_jobs(&mut jobs, true, eff_wall_cap_ms) {
             break;
         }
 
-        for pi in 0..n_pairs {
-            let j0 = &jobs[pi * 2];
-            let ja = &jobs[pi * 2 + 1];
+        let mut last_reference = None;
+        let mut reference_outcome = (false,-1,0.0);
+        for pi in 0..trials {
+            let index = pi / (width-1) * width;
+            let j0 = &jobs[index];
+            let ja = &jobs[index + 1 + pi % (width-1)];
             if j0.truncated || ja.truncated {
                 continue;
             }
+            let new_reference = last_reference != Some(index);
+            last_reference = Some(index);
             let alt = chosen_alts[pi];
+            debug_assert_eq!((j0.root_arm,ja.root_arm),(0,alt));
+            debug_assert_eq!(j0.sync_seed,ja.sync_seed);
             let v0 = j0.final_score as f64;
             let va = ja.final_score as f64;
             // Live-update visited Enemy HVT Min nodes symmetrically so both arm 0 and alt reach mature counter-play!
             for (jb, val) in [(j0, v0), (ja, va)] {
+                if jb.root_arm == 0 && !new_reference { continue; }
                 #[cfg(feature = "decision-trace")]
                 super::wait_trace::record(jb.root_arm, 1, jb.state, root_uid);
                 for &(ni, ai) in jb.path {
@@ -2414,15 +2427,20 @@ fn run_wave_batched_puct_gen79(
                 }
             }
             let diff = va - v0;
-            let (e0, w0) = is_battle_over(j0.state);
+            if new_reference {
+                let (done,winner) = is_battle_over(j0.state);
+                reference_outcome = (done,winner,crate::plan_b_eval::calc_core_dead_rs(j0.state, 0).2);
+            }
+            let (e0,w0,cd0) = reference_outcome;
             let (ea, wa) = is_battle_over(ja.state);
             let win_d = (if ea && wa == 0 { 1.0 } else { 0.0 }) - (if e0 && w0 == 0 { 1.0 } else { 0.0 });
-            let (_, _, cd0, _, _, _, _, _) = crate::plan_b_eval::calc_core_dead_rs(j0.state, 0);
             let (_, _, cda, _, _, _, _, _) = crate::plan_b_eval::calc_core_dead_rs(ja.state, 0);
             let dcd = cda - cd0;
-            g_q0_sum += v0;
-            if e0 && w0 == 0 {
-                g_win0_sum += 1.0;
+            if new_reference {
+                g_q0_sum += v0;
+                if e0 && w0 == 0 { g_win0_sum += 1.0; }
+                g_pair_n[0] += 1;
+                total_sims += 1;
             }
             g_diff_sum[alt] += diff;
             g_diff_sq[alt] += diff * diff;
@@ -2430,9 +2448,8 @@ fn run_wave_batched_puct_gen79(
             g_dcd_sum[alt] += dcd;
             g_dcd_sq[alt] += dcd * dcd;
             g_pair_n[alt] += 1;
-            g_pair_n[0] += 1;
             g_total_pairs += 1;
-            total_sims += 2;
+            total_sims += 1;
             max_d = max_d.max(j0.depth).max(ja.depth);
         }
         for (slot, result) in slots.iter_mut().zip(descended) {

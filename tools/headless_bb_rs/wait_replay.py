@@ -54,6 +54,8 @@ def run(args):
         assert 0 <= r["max_depth"] <= 8
         if args.trace:
             assert "wait_trace" in r and len(r["rust_post_prune"]) == len(r["cand_q"])
+            counted = sum(s[0] for arm in r["wait_trace"]["completed"] for s in arm)
+            assert counted == r["total_sims"], (i,counted,r["total_sims"])
             if args.holdout:
                 assert len(r["wait_trace"]["holdout"]) == args.holdout
         case = cases.setdefault(f"extra/{i%n}", dict(first=r, depth=[], ms=[], sims=[]))
@@ -85,6 +87,9 @@ def summarize(results):
         if "wait_trace" not in r:
             continue
         t = r["wait_trace"]
+        if t["completed"]:
+            stats["stage_two_references"] += t["completed"][0][1][0]
+            stats["stage_two_pairs"] += sum(arm[1][0] for arm in t["completed"][1:])
         base = r["base_probe"] or {}
         if 16 in t["same"]:
             stats["same16"] += 1
