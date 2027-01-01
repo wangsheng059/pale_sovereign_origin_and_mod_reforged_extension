@@ -15,6 +15,7 @@ def summarize(log):
         identified = set()
         after_wait = set()
         paid, hits = set(), set()
+        active, active_hits, active_paid = None, set(), set()
         zero_hp, opening_ap, before_wait = {True:set(),False:set()}, {}, {}
         last_slot = set()
         applying = {}
@@ -50,6 +51,7 @@ def summarize(log):
                 if event == "start":
                     opening_ap[key] = int(ap)
                 if event in ("start","resume"):
+                    active = key
                     if own != "true":
                         gap.clear()
                     elif event == "resume":
@@ -69,13 +71,20 @@ def summarize(log):
                     counts["directHits"] += 1
                     if detail != "0":
                         hits.add((rnd,actor,detail))
+                        if active == key:
+                            active_hits.add((rnd,actor,detail))
                 if event == "paid":
                     paid.add((rnd,actor,detail))
+                    if active == key:
+                        active_paid.add((rnd,actor,detail))
                 if event == "request":
                     before_wait[key] = int(ap)
                     applying[key] = (0, False)
                     if not any(who and who != actor for who in detail.split("/")[1].split(",")):
                         last_slot.add(key)
+                if active == key and (event == "end" or
+                                      event == "wait" and spent == detail == "true" and key not in last_slot):
+                    active = None
                 if event == "damage" and key in applying:
                     loss, died = applying[key]
                     applying[key] = loss + int(detail), died or int(hp) <= 0
@@ -122,6 +131,12 @@ def summarize(log):
         if paid:
             counts["trackedAttacks"] = len(paid)
             counts["damagingAttacks"] = len(hits & paid)
+            # Reaction hits can reuse a previous skill identifier. Keep late
+            # matches for audit but do not count them as confirmed active hits.
+            confirmed = active_hits & active_paid
+            counts["activeDamagingAttacks"] = len(confirmed)
+            counts["outsideOnly"] = len((hits & paid) - confirmed)
+            counts["offTurnPaid"] = len(paid - active_paid)
         assert str(stats["mode"]) == mode and str(stats["seed"]) == seed and not stats["stall"]
         assert stats["actions"] == sum(skills.values())
         counts["skillResumes"] = len(after_wait)

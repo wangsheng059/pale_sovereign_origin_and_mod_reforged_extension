@@ -164,7 +164,8 @@ def compare(folder, names, repeat_before=()):
             if not (x["wait"].get("trackedAttacks") and y["wait"].get("trackedAttacks")):
                 # Avoid mixing a newly instrumented numerator with older fights.
                 for slot in (x,y):
-                    for k in ("trackedAttacks","damagingAttacks","directHits"):
+                    for k in ("trackedAttacks","damagingAttacks","directHits",
+                              "activeDamagingAttacks","outsideOnly","offTurnPaid"):
                         slot["wait"].pop(k,None)
             matches.append([x,y])
     if repeats:
