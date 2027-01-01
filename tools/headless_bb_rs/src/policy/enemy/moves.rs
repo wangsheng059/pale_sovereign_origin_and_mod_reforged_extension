@@ -5,7 +5,7 @@
 //! from there, foes around the tile, height, ground, comrades at its side, shooters' lines. This chooser looks
 //! at the same things. How much each of them counts is fitted to the moves recorded from live enemies.
 
-use crate::combat::walk_along;
+use crate::combat::{walk_along, AttackProfile};
 use crate::hex::*;
 use crate::state::*;
 
@@ -13,6 +13,8 @@ pub const TILE_FEATS: usize = 44;
 pub const SCENE_FEATS: usize = 16;
 
 struct Foe {
+    uid: usize,
+    same_layer: bool,
     tile: i16,
     level: i8,
     /// Tiles it strikes across; shooters count with their shooting range in `shoots`.
@@ -29,6 +31,8 @@ struct Foe {
 
 /// What the walker knows before it looks at single tiles.
 pub struct Walk {
+    weapon: AttackProfile,
+    has_attack: bool,
     foes: Vec<Foe>,
     friends: Vec<(i16, bool, bool)>,
     /// Steps from each tile to a free tile from which the walker reaches a foe.
@@ -73,7 +77,8 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
         }
         let around = b.map.neighbors[o.tile as usize];
         let fought_by = around.iter().filter(|&&t| t >= 0).map(|&t| b.occ_actor[t as usize])
-            .filter(|&u| u >= 0 && u as usize != uid && b.actors[u as usize].side == a.side).count() as i32;
+            .filter(|&u| u >= 0 && u as usize != uid && b.actors[u as usize].side == a.side
+                && b.actors[u as usize].same_layer(o)).count() as i32;
         let (skill, defence) = if shooter { (a.rsk, o.rdef) } else { (a.msk, o.mdef) };
         let hit = ((skill - defence) as f32 * 0.01).clamp(0.05, 0.95);
         let bulk = o.hp.max(1) as f32 + 0.5 * (o.body_arm.max(0) + o.head_arm.max(0)) as f32;
@@ -83,11 +88,13 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
         engaged += usize::from(fought_by > 0);
         shooters += usize::from(o.is_ranged());
         foes.push(Foe {
+            uid: i,
+            same_layer: a.same_layer(o),
             tile: o.tile,
             level: b.map.levels[o.tile as usize],
             reach: if o.is_ranged() { 1 } else { (o.pri_max_r as i32).clamp(1, 2) },
             shoots: if o.is_ranged() { (o.pri_max_r as i32).max(3) } else { 0 },
-            zoc: o.has_zoc(),
+            zoc: o.has_zoc_on_layer(a.is_airborne()),
             spearwall: o.effects & EFF_SPEARWALL != 0,
             fought_by,
             value: (hit * (a.dmg_min + a.dmg_max) as f32 * 0.5 / bulk).min(1.5),
@@ -98,7 +105,7 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
         return None;
     }
     let mean = distance_sum / foes.len() as f32;
-    let pinned = zoc_count_at(b, a.tile, a.side);
+    let pinned = actor_zoc_count_at(b, uid, a.tile);
     let scene = [
         (near.min(12) as f32) / 6.0,
         f32::from(near <= 1),
@@ -118,7 +125,11 @@ pub fn survey(b: &FlatBattleState, uid: usize, reach: &ReachGrid) -> Option<Walk
         own_shooters as f32 / 4.0,
     ];
     let steps_to_foe = with_path_queue(|queue| steps_to_foe(b, uid, &foes, reach, queue));
-    Some(Walk { foes, friends, steps_to_foe, near, mean, here: a.tile, scene })
+    let weapon = AttackProfile::primary_of(a);
+    let has_attack = (a.flags2 & FL2_LIVE_SKILLS == 0 || a.primary_attack_slot_idx().is_some())
+        && (a.disarm_turns == 0 || weapon.is_zombie_orc_bite)
+        && (!weapon.is_ranged || crate::policy::has_usable_ammo(a));
+    Some(Walk { weapon, has_attack, foes, friends, steps_to_foe, near, mean, here: a.tile, scene })
 }
 
 /// Breadth first from the foes until every tile the walker can reach is found.
@@ -158,11 +169,14 @@ pub fn tile_feats(b: &FlatBattleState, uid: usize, w: &Walk, reach: &ReachGrid, 
     let a = &b.actors[uid];
     let tu = t as usize;
     let level = b.map.levels[tu];
-    let ap = reach.best_ap[tu];
+    let steps = reach.best_steps[tu];
+    let ap = a.net_move_ap(reach.best_ap[tu], steps);
     let left = a.ap - ap;
-    let blow_ap = (a.pri_ap as i16 - a.vigor(reach.best_steps[tu])).max(1);
-    let shooter = a.is_ranged();
-    let (lo, hi) = ((a.pri_min_r as i32).max(1), (a.pri_max_r as i32).max(1));
+    let (blow_ap, blow_fat) = w.weapon.cost_after_move(a, steps);
+    let shooter = w.weapon.is_ranged;
+    let air = a.is_airborne();
+    let affordable = w.has_attack && left >= blow_ap
+        && a.can_afford_skill_fat(a.actor_move_fatigue(reach.best_fat[tu]) + blow_fat);
     let (mut near, mut near_i, mut sum) = (99, 0usize, 0.0f32);
     let (mut contact, mut struck, mut shot, mut in_reach, mut walls) = (0, 0, 0, 0, 0);
     let (mut best, mut best_i, mut soon, mut at_two) = (0.0f32, usize::MAX, 0, 0);
@@ -173,16 +187,23 @@ pub fn tile_feats(b: &FlatBattleState, uid: usize, w: &Walk, reach: &ReachGrid, 
             (near, near_i) = (d, i);
         }
         let steep = (level - f.level).abs();
-        if d == 1 && f.zoc && steep <= 1 {
+        if d == 1 && f.zoc && (air || steep <= 1) {
             contact += 1;
             walls += i32::from(f.spearwall);
         }
         at_two += i32::from(d == 2);
-        struck += i32::from(d <= f.reach && steep <= 1);
-        soon += i32::from(d <= f.reach + 3);
+        struck += i32::from(f.same_layer && d <= f.reach && (air || steep <= 1));
+        soon += i32::from((f.same_layer || f.shoots > 0) && d <= f.reach + 3);
         shot += i32::from(f.shoots > 0 && d <= f.shoots);
-        let height = if shooter { (level - f.level).max(0) as i32 } else { 0 };
-        if d >= lo && d <= hi + height && (shooter || steep <= 1) {
+        // Tracking an airborne foe for a net is not reach with a sword.
+        // A shooter also needs a clear line from the prospective tile.
+        if w.weapon.primary_reaches(&b.map, a, t, &b.actors[f.uid], d)
+            && if shooter {
+                can_aim(b, uid, t, f.tile)
+                    && (air || !f.same_layer || b.is_root_step_ranged_los_ok(uid, t, f.uid))
+            } else {
+                b.can_pinpoint(uid, t, f.uid)
+            } {
             in_reach += 1;
             let far = if shooter { 1.0 - 0.06 * d as f32 } else { 1.0 };
             if f.value * far > best || best_i == usize::MAX {
@@ -210,7 +231,7 @@ pub fn tile_feats(b: &FlatBattleState, uid: usize, w: &Walk, reach: &ReachGrid, 
             }
         }
     }
-    let strikes = in_reach > 0 && left >= blow_ap;
+    let strikes = in_reach > 0 && affordable && (!shooter || a.may_fire_primary(contact));
     let target = if best_i != usize::MAX { Some(&w.foes[best_i]) } else { None };
     let steps = w.steps_to_foe[tu].min(12) as f32;
     let was = w.steps_to_foe[w.here as usize].min(12) as f32;
@@ -218,7 +239,7 @@ pub fn tile_feats(b: &FlatBattleState, uid: usize, w: &Walk, reach: &ReachGrid, 
     let one = |x: bool| f32::from(x);
     [
         ap as f32 / a.ap.max(1) as f32,
-        one(left >= blow_ap),
+        one(affordable),
         one(strikes),
         one(in_reach > 0),
         one(contact == 1),
@@ -258,7 +279,7 @@ pub fn tile_feats(b: &FlatBattleState, uid: usize, w: &Walk, reach: &ReachGrid, 
         walls_beside as f32 / 3.0,
         cover as f32,
         one(b.map.hides_entity[tu] != 0),
-        one(b.fire_tile_turns[tu] > 0),
+        one(crate::policy::frontier_skills::exposure::harmful_ground(b, a, t)),
         b.map.fort_choke_cover[tu],
         reach.best_steps[tu] as f32 / 3.0,
     ]

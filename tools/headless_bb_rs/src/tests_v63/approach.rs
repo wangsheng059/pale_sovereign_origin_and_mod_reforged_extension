@@ -143,3 +143,45 @@ fn a_full_refund_does_not_turn_a_second_decision_into_a_fresh_opener() {
         assert_eq!(b.actors[0].acted_this_turn(), prior);
     }
 }
+
+fn walk_inputs(b: &FlatBattleState, dest: usize) -> [f32; moves::TILE_FEATS] {
+    let grid = crate::hex::compute_reachable(b, 0, b.actors[0].ap);
+    assert!(grid.best_ap[dest] <= b.actors[0].ap);
+    let survey = moves::survey(b, 0, &grid).unwrap();
+    moves::tile_feats(b, 0, &survey, &grid, dest as i16)
+}
+
+#[test]
+fn walking_features_count_a_paid_strike_not_just_a_close_enemy() {
+    let mut b = mounted(true, 6, 10);
+    let t = 4 * 18 + 5;
+    assert_eq!(walk_inputs(&b, t)[2], 1.0);
+    b.actors[0].mount.refunded = 2;
+    assert_eq!(walk_inputs(&b, t)[2], 0.0);
+    b.actors[0].mount.refunded = 0;
+    b.actors[0].fat += 1;
+    assert_eq!(walk_inputs(&b, t)[2], 0.0);
+    b.actors[0].fat -= 1;
+    b.actors[0].skills |= SK_THROW_NET;
+    b.actors[1].flight.flags |= FL_FLIGHT_CAN_FLY | FL_FLIGHT_AIRBORNE;
+    let x = walk_inputs(&b, t);
+    assert_eq!((x[2], x[3], x[4]), (0.0, 0.0, 0.0));
+}
+
+#[test]
+fn moving_into_melee_locks_a_bow_but_not_a_loaded_bolt() {
+    let mut actor = arbalester();
+    actor["ammo"] = json!(5);
+    actor["pMinR"] = json!(2);
+    let mut b = board(vec![actor, unit(3, 0, 4, 7), unit(4, 0, 4, 4)], vec![]);
+    let t = 4 * 18 + 3;
+    b.actors[0].flags |= FL_IS_RANGED;
+    b.actors[0].flags &= !FL_IS_XBOW;
+    b.actors[0].ammo = 5;
+    let x = walk_inputs(&b, t);
+    assert_eq!((x[2], x[3]), (0.0, 1.0));
+    b.actors[0].flags |= FL_IS_XBOW | FL_IS_LOADED;
+    assert_eq!(walk_inputs(&b, t)[2], 1.0);
+    b.actors[0].flags &= !FL_IS_LOADED;
+    assert_eq!(walk_inputs(&b, t)[2], 0.0);
+}
