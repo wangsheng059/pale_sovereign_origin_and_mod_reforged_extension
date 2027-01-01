@@ -10,7 +10,7 @@ import sys
 import tempfile
 from audit import ROOT, installed, digest
 from backend import server, request, PORT, CANDIDATE_PORT
-from mirror import refresh
+from mirror import refresh, built_packages
 sys.path.insert(0, str(ROOT / "tools/cavalry_tests"))
 import run_suite as suite
 
@@ -126,11 +126,21 @@ def stop_during_battle(status, stopped, done, port):
             return
 
 
+@contextlib.contextmanager
+def running_server(pid):
+    from backend import valid
+    status = request("/health")
+    if not valid(status) or status["pid"] != pid:
+        raise RuntimeError("Expected running installation not found")
+    yield status
+
+
 def run(args):
     OUT.mkdir(exist_ok=True)
     port = CANDIDATE_PORT if args.candidate else PORT
     fingerprint = digest(args.candidate) if args.candidate else None
-    game = refresh(test=True, candidate=args.candidate is not None)
+    game = refresh(test=True, candidate=args.candidate is not None, built=args.built)
+    built = built_packages()[1] if args.built else None
     suite.use_game(game, ROOT / "tools/cavalry_tests")
     fast_ui = suite.build_fast_ui_js
     suite.build_fast_ui_js = lambda: fast_ui() + HUD_CHECK
@@ -139,7 +149,9 @@ def run(args):
         path = Path(tmp) / "gprivatepb.nut"
         path.write_text(generate(args.modes, args.rounds, args.offline, args.drop, args.party), encoding="utf8")
         suite.GROUPS["gprivatepb"] = {"file": str(path), "title": "Private AI"}
-        with contextlib.nullcontext() if args.offline else server(require_new=True, candidate=args.candidate) as status:
+        service = (running_server(args.running_pid) if args.running_pid is not None else
+                   contextlib.nullcontext() if args.offline else server(require_new=True, candidate=args.candidate))
+        with service as status:
             if status:
                 print("Provider",status["ep"], flush=True)
             stopped, done = [], threading.Event()
@@ -172,6 +184,10 @@ def run(args):
                 if digest(args.candidate) != fingerprint:
                     raise RuntimeError("Candidate binary changed during verification")
                 result["candidate"] = {"sha256": fingerprint, "port": port, "pid": status["pid"]}
+            if built:
+                if built_packages()[1] != built:
+                    raise RuntimeError("Public candidate changed during private combat")
+                result["publicCandidate"] = built
             (OUT / (args.name+".json")).write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf8")
             sys.exit(result["rc"])
 
@@ -182,10 +198,16 @@ if __name__ == "__main__":
     parser.add_argument("--modes", nargs="+", type=int, default=[0,1,2,3], choices=range(4))
     parser.add_argument("--rounds", type=int, default=3, choices=range(2,7))
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--running-pid", type=int, help="Check an existing installed server without starting or stopping it")
+    parser.add_argument("--built", action="store_true", help="Use committed public candidate packages before install")
     parser.add_argument("--candidate", type=Path, help="Test a release executable on a separate loopback port")
     parser.add_argument("--drop", action="store_true")
     parser.add_argument("--party", choices=("mixed","guardian","infantry"), default="mixed")
     args = parser.parse_args()
+    if args.running_pid is not None and (args.candidate or args.drop or args.offline or args.running_pid <= 0):
+        parser.error("--running-pid requires an online installation and forbids shutdown tests")
+    if args.built and not args.candidate:
+        parser.error("--built requires --candidate")
     if args.candidate and (args.offline or not args.candidate.is_file()):
         parser.error("--candidate requires an existing binary and an online test")
     if args.drop and (args.offline or args.modes != [2]):

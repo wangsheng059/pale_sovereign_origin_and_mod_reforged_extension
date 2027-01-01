@@ -1,4 +1,4 @@
-"""Refresh a private game directory from the active installation, never from dist/modular."""
+"""Use installed packages for play and optionally a verified public candidate for isolated tests."""
 import argparse
 import os
 import shutil
@@ -34,12 +34,34 @@ def package(src, temp, changes, extra):
                 raise ValueError(f"Bad private ZIP: {f}")
 
 
-def refresh(test=False, *, candidate=False):
+def built_packages():
+    """Read only the exact packages already staged in the public test mirror."""
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import deploy
+    manifest = deploy.read_json(deploy.MANIFEST)
+    desired = deploy.desired_files(manifest, GAME / manifest["snapshot"], "modular", None)
+    report = deploy.read_json(ROOT / "dist/modular/deployment.json")
+    origin = report["origin"].get("commit")
+    if not origin:
+        raise ValueError("A committed build is required for joint acceptance")
+    data = deploy.candidate.GAME / "data"
+    paths = {p.name: p for p in data.glob("*.zip")}
+    expected = {key: pair[1] for key, pair in desired.items()}
+    if set(paths) != set(desired) or any(digest(p) != expected[k] for k, p in paths.items()):
+        raise ValueError("Public candidate is busy, incomplete, or different from the build")
+    return paths, {"origin": origin, "packages": expected}
+
+
+def refresh(test=False, *, candidate=False, built=False):
     from client import assemble, BRIDGE, once
     from backend import PORT, CANDIDATE_PORT
     if candidate and not test:
         raise ValueError("Candidate bridge is restricted to the test mirror")
-    paths, source = installed()
+    if built and not (test and candidate):
+        raise ValueError("Pre-install packages require an isolated candidate server")
+    source_files = built_packages if built else installed
+    paths, source = source_files()
     target = TEST if test else LIVE
     if target.resolve() != target or (target / "data").resolve() != target / "data":
         raise ValueError("Unexpected mirror location")
@@ -74,7 +96,7 @@ def refresh(test=False, *, candidate=False):
             if digest(stage / name) != source["packages"][name]:
                 raise ValueError(f"Concurrent update: {name}")
             publish(stage / name, dst)
-        if installed()[1] != source:
+        if source_files()[1] != source:
             raise ValueError("Game changed during refresh")
         for name in (RULES, ADDON):
             publish(stage / name, data / name)
