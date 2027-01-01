@@ -107,7 +107,7 @@ P.netRisk <- function( actor, tile, aloft )
 
 // A light hunter should not spend the AP for its net flying into a
 // lance. Wait once for an advancing fighter if the current hex is safe.
-P.waitForAirPrey <- function( actor, air, prey, failed )
+P.waitForAirPrey <- function( actor, air, prey, failed, preview = null )
 {
     if (::BGP.Autopilot.Frontline.losesWaitWindow(actor)) return null;
     if (!F.isAirborne(actor) || prey.len() == 0 || !F.AI.isSkyHunter(actor)
@@ -117,15 +117,16 @@ P.waitForAirPrey <- function( actor, air, prey, failed )
     if (sk == null || sk.isHidden() || !sk.isUsable() || !sk.isAffordable()
         || M.getSkillBlock(sk) != null || F.getSkillBlock(sk) != null) return null;
     if (AI.isUnderAutopilot(actor) && !::Autopilot.conf("nets") && !::Autopilot.conf("bgpAutoEquippedNet")) return null;
-    local here = actor.getTile(), key = "wait:" + ::Time.getRound();
+    local here = preview != null ? preview : actor.getTile(), key = "wait:" + ::Time.getRound();
     if ((failed != null && key in failed) || this.netRisk(actor, here, true) >= 0.25
         || F.countSameLayerHostilesAtTile(actor, here, true) > 0) return null;
     foreach (other in air)
     {
-        if (other.isTurnDone() || !F.AI.canFlyerThreatenTile(other, here)) continue;
+        if (other.isTurnDone() || !F.AI.canFlyerThreatenTile(other, here, false, true)) continue;
         // The broad reach estimate includes a hypothetical setup move. Check
         // whether an immediate charge really has a route to this occupied hex.
-        if (!M.isMounted(other) || M.planCharge(other, here, other.getTile()).len() > 0) return null;
+        // An empty preview tile cannot prove the lack of a charge corridor.
+        if (preview != null || !M.isMounted(other) || M.planCharge(other, here, other.getTile()).len() > 0) return null;
     }
     foreach (foe in prey)
     {
@@ -154,6 +155,44 @@ P.waitForAirPrey <- function( actor, air, prey, failed )
         };
     }
     return null;
+};
+
+// A shaman can hit twice and stagger the hunter before its next activation.
+// Only replace a real net wait with a legal one-step exit that preserves it.
+P.coverBeforeNet <- function( behavior, actor, enemies, air, prey, net, failed )
+{
+    local origin = actor.getTile(), threats = [], exposed = false;
+    foreach (e in enemies)
+    {
+        if (!AI.isEntityValid(e) || e.isAlliedWith(actor) || !AI.mayTrackCurrentOpponent(actor,e)
+            || e.isTurnDone() || e.getCurrentProperties().IsStunned || e.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+        local shot = e.getSkills().getSkillByID("actives.orc_shaman_totem_gaze");
+        if (shot == null || shot.isHidden() || !shot.isAffordable() || !shot.isUsable()) continue;
+        local pos = e.getTile(), reach = shot.getMaxRange(), dist = pos.getDistanceTo(origin);
+        if (dist > reach + 1) continue;
+        if (dist <= reach && dist >= shot.getMinRange() && shot.isUsableOn(origin, pos)) exposed = true;
+        threats.push({ Tile = pos, Range = reach });
+    }
+    if (!exposed || origin.hasZoneOfControlOtherThan(actor.getAlliedFactions())) return null;
+    local spare = actor.getActionPoints() - net.getActionPointCost();
+    local room = M.getMountFatigueAvailable(actor) - F.getHoverFatigue(actor);
+    if (spare < 1 || room < 3) return null;
+    local best = null, risk = this.netRisk(actor, origin, true);
+    foreach (entry in AI.collectReachable(behavior, actor, 1, origin, spare, room))
+    {
+        local dest = entry.Tile, key = "move_only:net_cover:" + dest.ID;
+        if ((failed != null && key in failed) || !AI.isTileVisibleForAI(actor, dest)
+            || !F.canHoverAt(dest) || AI.getTileFireHazard(dest) || this.netRisk(actor,dest,true) > risk) continue;
+        local clear = true;
+        foreach (t in threats)
+            if (t.Tile.getDistanceTo(dest) <= t.Range) { clear = false; break; }
+        if (!clear || this.waitForAirPrey(actor,air,prey,failed,dest) == null) continue;
+        if (best != null && best.PaidAP <= entry.AP) continue;
+        best = { Mode = "move_only", Key = key, Skill = null, SkillID = "move_net_cover", Target = null,
+            TargetID = -1, TargetTile = dest, StepTile = dest, LandingTile = dest, Plan = null,
+            Score = ::Const.AI.Behavior.Score.Attack, Priority = "sky_hunt", PaidAP = entry.AP };
+    }
+    return best;
 };
 
 // Reading a future hex as an empty ground target would miss a takeoff-locked

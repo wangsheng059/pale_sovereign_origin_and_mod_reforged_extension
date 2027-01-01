@@ -2384,6 +2384,41 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             u.isWaitActionSpent <- @() true;
             c.ok(decide().Hold == null, "never wait twice");
             u.isWaitActionSpent <- @() false;
+            // Reuse the seven-tile line to test a prepared two-projectile shot.
+            // The landing is outside the spell's current range, not a guarantee
+            // against a later move by the caster.
+            T.placeAt(u, line[1].SquareCoords.X, line[1].SquareCoords.Y);
+            M.getState(foe).ChargeRound = F.getRound();
+            local caster = spawn("orc_shaman", line[8].SquareCoords.X-x, line[8].SquareCoords.Y-y, enemy);
+            caster.isTurnDone <- @() false;
+            caster.setActionPoints(caster.getActionPointsMax());
+            caster.setFatigue(0);
+            local gaze = caster.getSkills().getSkillByID("actives.orc_shaman_totem_gaze");
+            T.ensureVisible(caster, u.getTile());
+            T.ensureVisible(u, caster.getTile());
+            T.ensureVisible(u, line[0]);
+            local view = [foe,caster];
+            local evade = function() {
+                AI.openCache(beh,u,view);
+                local step = AI.PlanA.coverBeforeNet(beh,u,view,[foe],[foe],harpoon,{});
+                AI.closeCache();
+                return step;
+            };
+            local ready = gaze != null && gaze.isUsable() && gaze.isAffordable() && gaze.isUsableOn(u.getTile(),caster.getTile());
+            c.ok(ready, "observed shaman can shoot the airborne hunter from seven tiles");
+            local cover = evade();
+            c.ok(cover != null && cover.Mode == "move_only" && cover.StepTile.getDistanceTo(caster.getTile()) > gaze.getMaxRange()
+                && cover.PaidAP + harpoon.getActionPointCost() <= u.getActionPoints(), "step out of direct gaze with AP for a net");
+            caster.setActionPoints(0);
+            c.ok(evade() == null, "do not spend AP evading an unaffordable spell");
+            caster.setActionPoints(caster.getActionPointsMax());
+            local hide = caster.isHiddenToPlayer;
+            caster.isHiddenToPlayer <- @() true;
+            c.ok(evade() == null, "do not infer a hidden shaman's line of fire");
+            caster.isHiddenToPlayer = hide;
+            T.despawnUnit(caster);
+            T.placeAt(u,line[0].SquareCoords.X,line[0].SquareCoords.Y);
+            M.getState(foe).ChargeRound = -10;
             T.placeAt(foe, line[2].SquareCoords.X, line[2].SquareCoords.Y);
             T.ensureVisible(u, foe.getTile());
             local close = decide();

@@ -608,7 +608,11 @@ A.skyHunt <- function( behavior, actor, role, enemies, failed, current )
     if (planA && held != null && specialist)
     {
         local waitOpt = AI.PlanA.waitForAirPrey(actor, air, prey, failed);
-        if (waitOpt != null) return waitOpt;
+        if (waitOpt != null)
+        {
+            local step = AI.PlanA.coverBeforeNet(behavior, actor, enemies, air, prey, held, failed);
+            return step != null ? step : waitOpt;
+        }
     }
     local approach = this.findBestAirborneApproach(behavior, actor, far, failed,
         { MustClose = false, IdealMin = 2, IdealMax = reach, ReserveMountFat = reserve });
