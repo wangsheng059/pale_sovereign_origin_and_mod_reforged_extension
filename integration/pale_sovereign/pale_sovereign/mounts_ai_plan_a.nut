@@ -139,8 +139,14 @@ P.waitForAirPrey <- function( actor, air, prey, failed )
             if (w==null || !w.isWeaponType(::Const.Items.WeaponType.Throwing) || dist<=w.getRangeMax()+1) continue;
         }
         if (dist <= sk.getMaxRange() || dist > sk.getMaxRange() + 6
-            || foe.getCurrentProperties().IsRooted || foe.getMoraleState() == ::Const.MoraleState.Fleeing
-            || (dist - sk.getMaxRange()) * 2 > foe.getActionPoints()) continue;
+            || foe.getCurrentProperties().IsRooted || foe.getMoraleState() == ::Const.MoraleState.Fleeing) continue;
+        // A light rider can refund the first two airborne steps. Use the
+        // live quote, including prior movement, and reserve its hover cost.
+        local cost = F.getFlyOverCost(foe, dist - sk.getMaxRange());
+        if (cost.AP > foe.getActionPoints()) continue;
+        if (F.isFlyingRider(foe)) {
+            if (cost.MountFatigue + F.getHoverFatigue(foe) > M.getMountFatigueAvailable(foe)) continue;
+        } else if (cost.RiderFatigue + F.getHoverFatigue(foe) > foe.getFatigueMax() - foe.getFatigue()) continue;
         return {
             Mode = "wait", Key = key, Skill = null, SkillID = "wait_for_net", Target = null, TargetID = -1,
             TargetTile = here, StepTile = null, LandingTile = null, Plan = null, PaidAP = 0,

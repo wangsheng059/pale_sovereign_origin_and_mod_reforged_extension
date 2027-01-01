@@ -2365,12 +2365,16 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             local before = decide();
             local harpoon = u.getSkills().getSkillByID("actives.throw_net");
             local leadAP = foe.getActionPoints();
+            local approachCost = F.getFlyOverCost(foe, u.getTile().getDistanceTo(foe.getTile()) - harpoon.getMaxRange());
             local snapshot = " foeAP=" + leadAP + " netRange=" + harpoon.getMaxRange()
+                + " approachAP=" + approachCost.AP + " approachFat=" + approachCost.MountFatigue
+                + " fatigueRoom=" + (M.getMountFatigueAvailable(foe) - F.getHoverFatigue(foe))
                 + " distance=" + u.getTile().getDistanceTo(foe.getTile())
                 + " rooted=" + foe.getCurrentProperties().IsRooted
                 + " morale=" + foe.getMoraleState() + " costsWindow=" + ::BGP.Autopilot.Frontline.losesWaitWindow(u)
                 + " proposal=" + (before.Hold != null)
                 + " selected=" + (before.Act == null ? "none" : before.Act.SkillID);
+            ::logInfo("[CAV_TEST][INFO] sky_net" + snapshot);
             c.ok(before.Risk > 0.0 && before.Safe == 0.0, "an exposed hex is unsafe before an aerial charge");
             c.ok(before.Hold != null && before.Act != null && before.Act.SkillID == "wait_for_net",
                 "keep AP for the net instead of drifting into charge range" + snapshot);
