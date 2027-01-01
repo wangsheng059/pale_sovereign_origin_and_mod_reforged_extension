@@ -57,8 +57,9 @@ def offline_helpers(body):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front", "roles", "roster", "tack", "air", "paths", "nets", "souls", "spares", "rings", "tame"])
+    parser.add_argument("group", choices=["catalog", "units", "sight", "tactics", "capture", "vials", "pricing", "front", "roles", "roster", "tack", "air", "paths", "nets", "souls", "spares", "rings", "tame", "metal"])
     parser.add_argument("--label", required=True)
+    parser.add_argument("--directory", type=Path, default=OUT)
     parser.add_argument("--match", default=".")
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--affixes", action="store_true")
@@ -68,8 +69,9 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch("[a-zA-Z0-9_-]+", args.label):
         parser.error("Invalid label")
-    OUT.mkdir(exist_ok=True, parents=True)
-    with deploy.candidate_guard(), tempfile.TemporaryDirectory(dir=OUT) as d:
+    out = args.directory.resolve()
+    out.mkdir(exist_ok=True, parents=True)
+    with deploy.candidate_guard(), tempfile.TemporaryDirectory(dir=out) as d:
         suite.use_game(deploy.candidate.GAME, ROOT / "tools/cavalry_tests")
         if suite.DATA_DIR.samefile(ROOT.parent / "data"):
             raise RuntimeError("Expected an isolated game folder")
@@ -129,8 +131,8 @@ def main():
         print(f"{gid}: compile OK, {len(selected)} scripts", flush=True)
         if not args.run:
             return
-        receipt = OUT / (args.label + ".json")
-        log = OUT / (args.label + ".log")
+        receipt = out / (args.label + ".json")
+        log = out / (args.label + ".log")
         with log.open("w", encoding="utf-8") as f, contextlib.redirect_stdout(f):
             result = suite.run_live_once(gid, args.timeout, 150)
         result.update(packages=packages, scope=selected, source=hashlib.sha256(body.encode()).hexdigest(),
@@ -151,7 +153,7 @@ def main():
                 if args.group in ("roster", "tack"):
                     roster.append((int(key.removeprefix("row_")), board))
                     continue
-                dest = OUT / f"{args.label}_{key}.board"
+                dest = out / f"{args.label}_{key}.board"
                 dest.write_text(json.dumps(board, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
                 result.setdefault("boards", {})[key] = hashlib.sha256(dest.read_bytes()).hexdigest()
             if args.group in ("roster", "tack"):
@@ -160,7 +162,7 @@ def main():
                     raise ValueError("Missing actor capture")
                 rows = [dict(path=records[i]["scenario"], variant=int(records[i]["variant"]), actor=x)
                         for i, x in sorted(roster)]
-                data = OUT / f"{args.label}_roster.board"
+                data = out / f"{args.label}_roster.board"
                 data.write_text(json.dumps({"roster": rows}, separators=(",", ":")), encoding="utf8")
                 result["boards"] = {"roster": hashlib.sha256(data.read_bytes()).hexdigest()}
                 result["pairs"] = [r for r in result["pairs"] if "seq" not in r]

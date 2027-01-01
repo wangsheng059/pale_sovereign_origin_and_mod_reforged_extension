@@ -184,7 +184,7 @@ fn run() {
                 }
                 sheets.push(json!({"id":row["id"],"key":v["key"],"uid":i,"side":a.side,"raw":a.elem.raw,
                     "current":(0..8).map(|col| if col==0{ a.elem.physical(i32::from(a.body_arm)+i32::from(a.head_arm),0) }
-                    else {a.elem.resist(col,b.magic_bonus(i),0,false)}).collect::<Vec<_>>() }));
+                    else {a.elem.resist_at(col,b.magic_bonus(i),0,false,a.body_arm>0)}).collect::<Vec<_>>() }));
             }
             if a.alive_on_map() && !a.non_combatant() {
                 if a.is_undead() {

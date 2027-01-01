@@ -230,6 +230,31 @@ fn apply_school(b: &mut FlatBattleState, col: usize, n: f32) -> i16 {
 }
 
 #[test]
+fn metal_body_releases_lightning_penalty_only_after_the_breaking_hit() {
+    let mut t = unit(2, 1, 4, 4);
+    t["bArm"] = json!(2);
+    t["hArm"] = json!(80);
+    t["el"] = json!({"raw":[0,0,0,10,-15,0,0,15],"bodyMetal":true});
+    let mut b = board(vec![unit(1, 0, 4, 3), t.clone()], vec![]);
+    b.expected_afterstate_mode = true;
+    assert_eq!(apply_school(&mut b, THUNDER, 20.0), 21);
+    assert_eq!(b.actors[1].body_arm, 0);
+    assert_eq!(apply_school(&mut b, THUNDER, 20.0), 20);
+    let e = &mut b.actors[1].elem;
+    assert_eq!(e.resist_at(ICE, 0, 0, false, false), 10);
+    assert_eq!(e.resist_at(NECRO, 0, 0, false, false), 15);
+    e.raw[THUNDER] = -60;
+    assert_eq!(e.resist_at(THUNDER, 0, 0, false, false), -45);
+    assert_eq!(e.resist_at(THUNDER, 0, 0, false, true), -50);
+
+    // Old boards and metal barding alone must not erase a native weakness.
+    t["el"] = json!({"raw":[0,0,0,10,-15,0,0,15],"metal":true});
+    t["bArm"] = json!(0);
+    let mut old = board(vec![unit(1, 0, 4, 3), t], vec![]);
+    assert_eq!(apply_school(&mut old, THUNDER, 20.0), 23);
+}
+
+#[test]
 fn channel_gate_after_armor_immunity_resistance_and_shared_action() {
     let mut b = channel_board();
     b.actors[1].body_arm = 90;

@@ -338,7 +338,7 @@ pub(super) fn resolve(
             };
             let amount = raw
                 * factor
-                * (100 - e.resist(col, magic, pierce, ctx.mode == Mode::Ground)) as f32
+                * (100 - e.resist_at(col, magic, pierce, ctx.mode == Mode::Ground, t.body_arm > 0)) as f32
                 * 0.01
                 * mitigation;
             let (hp, wear) = if ctx.mode == Mode::Ground && col == FIRE {

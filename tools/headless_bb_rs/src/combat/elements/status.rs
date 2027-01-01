@@ -374,7 +374,7 @@ pub(in crate::combat) fn followup_value(
             let mut n = base
                 * (100 + bonus) as f32
                 * 0.01
-                * (100 - e.resist(col, b.magic_bonus(i), 0, false)) as f32
+                * (100 - e.resist_at(col, b.magic_bonus(i), 0, false, unit.body_arm > 0)) as f32
                 * 0.01;
             if e.flesh {
                 n *= 0.9;

@@ -102,6 +102,7 @@ pub struct ElementState {
     pub mount_undead: bool,
     pub shell: bool,
     pub metal: bool,
+    pub body_metal: bool,
     pub bone_armor: bool,
     pub shield_expert: bool,
     pub bulwark: bool,
@@ -168,7 +169,23 @@ impl ElementState {
             .max(0)
     }
     pub fn resist(&self, col: usize, magic: i16, pierce: i16, ground: bool) -> i16 {
+        self.resist_at(col, magic, pierce, ground, true)
+    }
+    #[inline]
+    pub fn resist_at(
+        &self,
+        col: usize,
+        magic: i16,
+        pierce: i16,
+        ground: bool,
+        body_intact: bool,
+    ) -> i16 {
         let mut n = self.raw[col] + magic - (self.raw[MAGIC] + magic).max(0).min(pierce.max(0));
+        // The snapshot already includes the metal penalty. Undo it before
+        // clamping, starting with the first packet after the armor breaks.
+        if col == THUNDER && self.body_metal && !body_intact {
+            n += 15;
+        }
         if ground && col == FIRE && self.has_native_fire {
             let native = self.native_fire as i16;
             n += native - self.innate_fire as i16;
@@ -315,6 +332,7 @@ impl FlatActor {
         e.mount_undead = flag(&v["mountUndead"]) || self.mount.undead;
         e.shell = flag(&v["shell"]);
         e.metal = flag(&v["metal"]);
+        e.body_metal = flag(&v["bodyMetal"]);
         e.bone_armor = flag(&v["boneArmor"]);
         e.shield_expert = flag(&v["shield"]);
         e.bulwark = flag(&v["bulwark"]);
