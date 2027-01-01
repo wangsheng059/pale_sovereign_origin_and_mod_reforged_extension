@@ -4,7 +4,7 @@
             local us = [], them = [];
             local linkCase = probe == "fangs" || probe == "no_fangs";
             local pinned = probe == "pinned", pair = probe == "pair" || probe == "shred" || probe == "surround" || linkCase;
-            local adjacent = probe == "contact" || pinned || pair || probe == "riposte";
+            local adjacent = probe == "contact" || pinned || pair || probe == "riposte" || probe.find("order_rip") == 0;
             local lead = soldier(pinned ? "bow" : (pair ? "guard" : "axe"), sx, sy + 2);
             us.push(lead);
             local foe = T.spawnUnit("scripts/entity/tactical/humans/noble_footman", enemy, sx+(adjacent?1:4), sy+2);
@@ -30,6 +30,14 @@
             }
             speed(foe,80);
             speed(lead,probe == "slow" ? 89 : 185);
+            if (probe.find("order_") == 0) {
+                local waited = probe.find("order_wait") == 0;
+                bench.Order <- {
+                    Us=lead, Them=foe, Started={}, Seen={}, Waited=waited, Applied=false,
+                    Base=waited ? (probe == "order_wait80" ? 80 : 90) : 100,
+                    Fat=waited ? 10 : 25, Foe=waited ? 55 : (probe == "order_rip80" ? 80 : 70)
+                };
+            }
             if (pair) speed(us[1],120);
             if (probe == "shred" || probe == "surround" || linkCase) {
                 speed(foe,220);

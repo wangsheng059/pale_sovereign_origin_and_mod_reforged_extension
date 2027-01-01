@@ -48,6 +48,8 @@
     });
     mod.hook("scripts/entity/tactical/actor", function(q) {
         q.onTurnStart = @(__original) function() {
+            if (bench.Active && "Order" in bench && ::Time.getRound()==1 && this.getID() in bench.Units)
+                bench.Order.Started[this.getID()] <- true;
             local ret = __original();
             waitLog(this, "start");
             return ret;
@@ -59,7 +61,27 @@
         };
         q.onTurnEnd = @(__original) function() {
             waitLog(this, "end");
-            return __original();
+            local ret = __original();
+            // Separate boundary fixtures only. Set the *ending* fatigue of both
+            // participants, leaving queue construction and recovery to the engine.
+            if (bench.Active && "Order" in bench && ::Time.getRound()==1 && !bench.Order.Applied
+                && this.getID() in bench.Order.Started && this.getID() in bench.Units) {
+                local test = bench.Order;
+                test.Seen[this.getID()] <- true;
+                if (test.Seen.len() == 2) {
+                    test.Applied = true;
+                    foreach (u in [test.Us,test.Them]) {
+                        local own = u.getID()==test.Us.getID();
+                        u.setFatigue(0);
+                        u.getSkills().update();
+                        u.getBaseProperties().Initiative += (own ? test.Base : test.Foe) - u.getInitiative();
+                        u.setFatigue(own ? test.Fat : 0);
+                        u.getSkills().update();
+                        waitLog(u,"boundary",""+u.getTurnOrderInitiative()+"/"+test.Waited);
+                    }
+                }
+            }
+            return ret;
         };
     });
     mod.hook("scripts/ui/screens/tactical/modules/turn_sequence_bar/turn_sequence_bar", function(q) {

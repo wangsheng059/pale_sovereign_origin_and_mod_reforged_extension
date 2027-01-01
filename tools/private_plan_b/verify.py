@@ -18,7 +18,8 @@ OUT = ROOT / "dist/private_plan_b_results"
 DUELS = ("quick","slow","contact","pinned","pair","riposte","extra","relentless")
 COOP = ("shred","surround","stagger")
 PERK_CASES = ("no_fangs","fangs")
-SERIES = {"tempo":DUELS, "coop":COOP, "perks":PERK_CASES}
+SERIES = {"tempo":DUELS, "coop":COOP, "perks":PERK_CASES,
+          "order":("order_wait80","order_wait90","order_rip80","order_rip70")}
 
 
 HUD_CHECK = r"""

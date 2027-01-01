@@ -2267,8 +2267,17 @@ fn test_g91_b0_riposte_window_alignment() {
     foe["ap"] = json!(0);
     let data = g91_payload(vec![bro.clone(), foe.clone()], vec![], 1, 1, vec![1]);
     let (mut b, uid) = parse_live_public_json(&data, 9101).unwrap();
-    // Foe already acted and is slower next round -> Riposte window must reject.
-    let (ok_slow, _, _) = crate::policy::evaluate_riposte_window_rs(&b, uid, &[1]);
+    // Two finished opponents straddle the defender's post-skill turn order.
+    // Live order_rip80/70: spending 25 puts the 100 defender at 75
+    // during sorting, before recovery. Only the faster foe can swing first.
+    assert_eq!(b.actors[uid].next_order(25,false,0.0), 75.0);
+    assert!(crate::policy::evaluate_riposte_window_rs(&b, uid, &[1]).0);
+    let mut slow_foe = foe.clone();
+    slow_foe["init"] = json!(70);
+    let slow_data = g91_payload(vec![bro.clone(), slow_foe],vec![],1,1,vec![1]);
+    let (slow, slow_uid) = parse_live_public_json(&slow_data,9101).unwrap();
+    assert_eq!(slow.actors[1].next_order(0,false,0.0), 70.0);
+    let (ok_slow, _, _) = crate::policy::evaluate_riposte_window_rs(&slow, slow_uid, &[1]);
     assert!(!ok_slow, "Slow done foe must not open Riposte window");
 
     // En Garde active with >= 15 available fatigue -> Riposte window must reject (free at turn end).

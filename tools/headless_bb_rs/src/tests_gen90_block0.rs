@@ -221,7 +221,7 @@ fn test_g90_01b_full_hp_shieldbearer_no_shieldwall_spam_with_softer_decoys() {
 
 #[test]
 fn test_g90_01c_zero_risk_opening_contact_surround_and_step_wait() {
-    // Setup: Our swordsman (id=1, init=80) at (7,5) adjacent to an enemy Footman (id=10, turnDone=1, init=70, mdef=25, bArm=170) at (8,5).
+    // Compare initial 80 and 90 against a finished heavy footman with order 55.
     // An unacted melee ally (id=2, init=65, AP=9) stands at (6,6) (dist 2 from foe, able to step to (7,6) adjacent to foe).
     let mut me = g90_actor(1, 0, 7, 5);
     me["init"] = json!(80);
@@ -234,15 +234,26 @@ fn test_g90_01c_zero_risk_opening_contact_surround_and_step_wait() {
 
     let mut foe = g90_actor(10, 1, 8, 5);
     foe["turnDone"] = json!(1);
-    foe["init"] = json!(55); // my_next_init=80 -> 0.75*80=60 > 55 -> zero crossover!
+    foe["init"] = json!(55);
     foe["mdef"] = json!(25); // hc = 75 - 25 = 50% < 85%
     foe["hp"] = json!(110);
     foe["hpMax"] = json!(110);
     foe["bArm"] = json!(170);
     foe["bArmMax"] = json!(170);
 
+    // Live order_wait80: paying 10 fatigue before the next queue puts the
+    // intending waiter at 52, behind the 55 opponent. Recovery is later.
+    let boundary = g90_payload(vec![me.clone(), ally.clone(), foe.clone()], vec![], 2, vec![1, 2]);
+    let (edge, actor) = parse_live_public_json(&boundary, 9004).unwrap();
+    let u = &edge.actors[actor];
+    assert_eq!((u.next_order(10,false,0.0), u.next_order(10,true,0.0)), (70.0,52.0));
+    assert!(!can_zero_risk_surround_wait_rs(&edge,actor,u.tile,u.ap,&[2]));
+
+    // The live 90 control pays the same cost but retains the first strike.
+    me["init"] = json!(90);
     let payload = g90_payload(vec![me.clone(), ally.clone(), foe.clone()], vec![], 2, vec![1, 2]);
     let (mut b, uid) = parse_live_public_json(&payload, 9004).expect("parse g90 01c");
+    assert_eq!(b.actors[uid].next_order(10,true,0.0), 60.0);
     let foes = vec![2usize];
     assert!(
         can_zero_risk_surround_wait_rs(&b, uid, b.actors[uid].tile, b.actors[uid].ap, &foes),
