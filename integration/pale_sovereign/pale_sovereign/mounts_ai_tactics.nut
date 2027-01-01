@@ -79,8 +79,8 @@ AI.openCache <- function( _behavior, _actor, _enemies )
     return this.Cache;
 };
 
-// 规划走位用的敌人名单：本方已侦知的全部敌人，与原版接敌走位所用信息一致。
-// 冲锋和攻击仍只认当下看得见的目标。我方单位不会用到从未露面的敌人。
+// Current tactical profiles require a public contact for player units.
+// Opposing agents keep their original list, including concealed allies.
 AI.collectKnownEnemies <- function( _behavior, _actor, _visible )
 {
     local out = clone _visible, seen = {}, agent = _behavior != null ? _behavior.getAgent() : null;
@@ -92,7 +92,8 @@ AI.collectKnownEnemies <- function( _behavior, _actor, _visible )
     foreach (entry in agent.getKnownOpponents())
     {
         local foe = this.unwrap(entry.Actor);
-        if (!this.isEntityValid(foe) || foe.getID() in seen || !foe.isAttackable() || foe.isAlliedWith(_actor) || isOurs && !foe.isDiscovered())
+        if (!this.isEntityValid(foe) || foe.getID() in seen || foe.isAlliedWith(_actor)
+            || (isOurs && (!foe.isDiscovered() || !this.mayTrackCurrentOpponent(_actor, foe))) || !foe.isAttackable())
             continue;
         seen[foe.getID()] <- true;
         out.push(foe);

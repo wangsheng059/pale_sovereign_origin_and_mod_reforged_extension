@@ -142,6 +142,45 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
             bow.getSkills().add(reload);
             bow.getSkills().update();
             c.ok(pf.losesWaitWindow(bow),"prefer legal reload before waiting");
+
+            // The live reference in getKnownOpponents survives a prior sighting.
+            // Control only visibility, leaving the placed actors and factions real.
+            local listFor = function(other) {
+                local ag = { getKnownOpponents = function() { return [{ Actor = other }]; } };
+                return { getAgent = function() { return ag; } };
+            };
+            local enemyList = listFor(foe), ourList = listFor(heavy);
+            local discovered = foe.isDiscovered, hidden = foe.isHiddenToPlayer, tile = foe.getTile;
+            local conceal = true, reads = 0, fogCell = false;
+            foe.isDiscovered <- @() true;
+            foe.isHiddenToPlayer <- function() { return conceal; };
+            foe.getTile <- function() {
+                ++reads;
+                if (fogCell) return { IsVisibleForPlayer = false };
+                return tile.call(this);
+            };
+            local visionError = null;
+            try {
+                c.eq(M.AI.collectKnownEnemies(enemyList,heavy,[]).len(),0,"do not plan a wait around a concealed former contact");
+                c.ok(!M.AI.mayTrackCurrentOpponent({ getFaction = @() ::Const.Faction.PlayerAnimals },foe),"player pets use public contacts");
+                c.eq(reads,0,"no current position read for a concealed enemy");
+                conceal = false;
+                fogCell = true;
+                c.eq(M.AI.collectKnownEnemies(enemyList,heavy,[]).len(),0,"a fogged tile is not a public contact");
+                fogCell = false;
+                c.eq(M.AI.collectKnownEnemies(enemyList,heavy,[]).len(),1,"reacquire a visible opponent");
+                c.eq(M.AI.collectKnownEnemies(enemyList,heavy,[foe]).len(),1,"keep one visible contact");
+            } catch (err) { visionError = err; }
+            foe.getTile = tile;
+            foe.isHiddenToPlayer = hidden;
+            foe.isDiscovered = discovered;
+            if (visionError != null) throw visionError;
+            local oldHidden = heavy.isHiddenToPlayer;
+            heavy.isHiddenToPlayer <- @() true;
+            try { c.eq(M.AI.collectKnownEnemies(ourList,foe,[]).len(),1,"hostile profiles retain concealed player actors"); }
+            catch (err) { visionError = err; }
+            heavy.isHiddenToPlayer = oldHidden;
+            if (visionError != null) throw visionError;
         } catch (err) { failure = err; }
         bar.m.CurrentEntities.clear();
         bar.m.CurrentEntities.extend(saved);

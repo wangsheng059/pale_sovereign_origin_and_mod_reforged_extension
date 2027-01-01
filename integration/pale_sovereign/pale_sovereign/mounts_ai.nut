@@ -60,6 +60,13 @@ AI.isPlayerAlliedFaction <- function( _actor )
     return fac == ::Const.Faction.Player || fac == ::Const.Faction.PlayerAnimals;
 };
 
+// Known opponents are live objects. A prior sighting is not permission to
+// read the current position, turn status or equipment of a hidden opponent.
+AI.mayTrackCurrentOpponent <- function( actor, foe )
+{
+    return !this.isPlayerAlliedFaction(actor) || (!foe.isHiddenToPlayer() && foe.getTile().IsVisibleForPlayer);
+};
+
 // Strict visibility guard: never allow skill.use on tiles invisible to the acting entity.
 AI.isTileVisibleForAI <- function( _actor, _tile )
 {
@@ -3579,7 +3586,8 @@ mod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q)
         foreach (op in ag.getKnownOpponents())
         {
             local foe = AI.unwrap(op.Actor);
-            if (!AI.isEntityValid(foe) || foe.isAlliedWith(_entity) || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
+            if (!AI.isEntityValid(foe) || foe.isAlliedWith(_entity) || !AI.mayTrackCurrentOpponent(_entity, foe)
+                || foe.getMoraleState() == ::Const.MoraleState.Fleeing)
                 continue;
             local st = M.getState(foe);
             local d = myTile.getDistanceTo(foe.getTile());

@@ -3397,7 +3397,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
                 foreach (op in ag.getKnownOpponents())
                 {
                     local foe = unwrap(op.Actor);
-                    if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !foe.isAttackable())
+                    if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !AI.mayTrackCurrentOpponent(actor, foe) || !foe.isAttackable())
                         continue;
                     if (F.isAirborne(foe))
                         anyAirFoe = true;
@@ -3421,7 +3421,7 @@ mod.hook("scripts/ai/tactical/behaviors/ai_engage_melee", function(q)
                 foreach (op in ag.getKnownOpponents())
                 {
                     local foe = unwrap(op.Actor);
-                    if (AI.isEntityValid(foe) && !foe.isAlliedWith(actor) && F.isAirborne(foe))
+                    if (AI.isEntityValid(foe) && !foe.isAlliedWith(actor) && AI.mayTrackCurrentOpponent(actor, foe) && F.isAirborne(foe))
                     {
                         anyAirFoe = true;
                         break;
@@ -3461,7 +3461,7 @@ hookIfExists("scripts/ai/tactical/behaviors/ai_switchto_melee", function(q)
             foreach (op in ag.getKnownOpponents())
             {
                 local foe = unwrap(op.Actor);
-                if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !foe.isAttackable())
+                if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !AI.mayTrackCurrentOpponent(actor, foe) || !foe.isAttackable())
                     continue;
                 if (F.isAirborne(foe))
                     anyAirFoe = true;
@@ -3537,7 +3537,8 @@ mod.hook("scripts/ai/tactical/behaviors/ai_defend_spearwall", function(q)
         foreach (op in ag.getKnownOpponents())
         {
             local foe = unwrap(op.Actor);
-            if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !F.isAirborne(foe) || foe.isArmedWithRangedWeapon())
+            if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !AI.mayTrackCurrentOpponent(actor, foe)
+                || !F.isAirborne(foe) || foe.isArmedWithRangedWeapon())
                 continue;
             if (AI.actsBeforeNextTurn(foe, actor) && FAI.canFlyerThreatenTile(foe, myTile, foe.isTurnDone()))
                 ++diveThreats;
@@ -3573,7 +3574,7 @@ hookIfExists("scripts/ai/tactical/behaviors/ai_defend_shieldwall", function(q)
         foreach (op in ag.getKnownOpponents())
         {
             local foe = unwrap(op.Actor);
-            if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor))
+            if (!AI.isEntityValid(foe) || foe.isAlliedWith(actor) || !AI.mayTrackCurrentOpponent(actor, foe))
                 continue;
             if (!F.isAirborne(foe))
                 anyGround = true;
