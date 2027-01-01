@@ -14,6 +14,8 @@ pub struct WaitTrace {
     pub next: bool,
     pub resume_ap: i16,
     pub hp_resume: i16,
+    pub intervening: u16,
+    pub hostile_between: u16,
 }
 
 thread_local! {
@@ -75,6 +77,7 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
     let mut same = vec![0; cands.len()];
     let mut same_first = vec![0; cands.len()];
     let mut first_wait = vec![0; cands.len()];
+    let mut shared_checks = [0u32; 3];
     let mut order = Vec::new();
     for i in 1..=16u64 {
         let s = seed ^ i.wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -98,6 +101,15 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
             finish(&mut b, uid, rg, first);
             if first == 2 { first_wait[k] += 1; }
             if k == 0 {
+                if let Some(bound) = base_binding() {
+                    let mut trial = belief.fast_clone(s);
+                    let ret = first_step(&mut trial, uid, &bound, rg, s);
+                    shared_checks[0] += 1;
+                    shared_checks[1] += u32::from(immediate.as_ref().is_some_and(
+                        |(code,snapshot)| ret == *code && trial == *snapshot));
+                    finish(&mut trial, uid, rg, ret);
+                    shared_checks[2] += u32::from(ret == first && trial == b);
+                }
                 reference = Some((first, b.clone()));
             } else if same_id
                 && reference.as_ref().is_some_and(|(ret,r)| *ret == first && *r == b) {
@@ -108,10 +120,12 @@ pub fn wait_report(root: &FlatBattleState, uid: usize, cands: &[CandidateAction]
             let a = b.actors[uid];
             let next_pos = b.turn_queue[b.tq_head..b.tq_tail].iter().position(|&u| u as usize == uid);
             let (_,next,_) = playout_battle(&mut b, rg, enemy, root.round + 2, s);
+            let t = b.actors[uid].wait_trace;
             windows[k].push(json!([end, next, a.wait_trace.resumed, a.wait_trace.spent,
-                a.alive(), next_pos, b.actors[uid].wait_trace.next, a.wait_trace.hp_resume]));
+                a.alive(), next_pos, t.next, a.wait_trace.hp_resume, t.intervening, t.hostile_between]));
         }
     }
     for &u in &root.turn_queue[root.tq_head..root.tq_tail] { order.push(u); }
-    json!({"calibrated": CALIBRATED.with(|v| v.take()),"queue":order,"completed":counts,"windows":windows,"same_first":same_first,"same":same,"first_wait":first_wait})
+    json!({"calibrated": CALIBRATED.with(|v| v.take()),"queue":order,"completed":counts,"windows":windows,
+           "same_first":same_first,"same":same,"first_wait":first_wait,"shared_checks":shared_checks})
 }

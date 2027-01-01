@@ -1485,6 +1485,16 @@ impl FlatBattleState {
             self.active_uid = u as i16;
             #[cfg(feature = "decision-trace")]
             if (u as usize) < self.n_actors {
+                if self.live_root_uid != u && (self.live_root_uid as usize) < self.n_actors
+                    && self.actors[u as usize].alive() && self.actors[u as usize].is_turn_done == 0 {
+                    let active_side = self.actors[u as usize].side;
+                    let root = &mut self.actors[self.live_root_uid as usize];
+                    let trace = &mut root.wait_trace;
+                    if trace.resumed && !trace.next && self.round <= trace.round + 1 {
+                        trace.intervening += 1;
+                        trace.hostile_between += u16::from(active_side != root.side);
+                    }
+                }
                 let a = &mut self.actors[u as usize];
                 if a.wait_trace.round != 0 && a.alive() && a.is_turn_done == 0 {
                     if self.round == a.wait_trace.round && a.wait_spent != 0 {

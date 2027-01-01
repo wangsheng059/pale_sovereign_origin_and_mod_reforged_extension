@@ -85,11 +85,20 @@ def summarize(results):
             stats["shared"] += 1
             kinds[0] = r["shared_with_base"]["kind"]
             stats["shared_wait"] += kinds[0] == 1
+            if "shared_checks" in t:
+                assert t["shared_checks"] == [16,16,16], (r["resolved_root_id"], t["shared_checks"])
+                stats["shared_verified"] += 1
         waits = [i for i,k in enumerate(kinds) if k == 1 or (k == 0 and t["first_wait"][i] == 16)]
         now = [i for i,k in enumerate(kinds) if k not in (0,1,57)]
         stats["base_and_wait_only"] += sorted(kinds) == [0,1]
         stats["no_explicit_now"] += not now
         for i in waits:
+            for window in t["windows"][i]:
+                if len(window) > 9 and window[2] and window[6]:
+                    stats["window_resumed_and_next"] += 1
+                    stats["window_consecutive"] += window[8] == 0
+                    stats["window_no_foe_between"] += window[9] == 0
+                    stats["window_paid_no_foe_between"] += window[3] and window[9] == 0
             for stage in t["completed"][i:i+1]:
                 for counts in stage:
                     cov = [a+b for a,b in zip(cov,counts)]

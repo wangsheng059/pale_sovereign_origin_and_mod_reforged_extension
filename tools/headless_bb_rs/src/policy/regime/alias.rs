@@ -24,9 +24,10 @@ pub(in crate::policy) fn capture_primary(uid: usize, target: usize, p: &AttackPr
 }
 
 pub(crate) fn root_alias(b: &FlatBattleState, uid: usize, rg: u8, cands: &[CandidateAction]) -> Option<usize> {
-    if cands.len() < 3 || uid >= b.n_actors || b.is_mirror
+    if cands.len() < 2 || uid >= b.n_actors || b.is_mirror
         || b.actors[uid].side != 0 || cands[0].kind != 0 { return None; }
     let p = probe_regime_base_action(b, uid, rg)?;
+    if cands.len() == 2 && p.kind != 1 { return None; }
     if b.has_own_ai(uid) && p.kind != 1 { return None; }
     // The client has a separate explicit tiebreak for a fleeing roadblock.
     if p.kind == ATTACK_PRIMARY_KIND && b.actors[p.target_uid as usize].morale == MORALE_FLEEING {

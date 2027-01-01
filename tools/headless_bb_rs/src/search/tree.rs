@@ -1991,6 +1991,10 @@ fn run_wave_batched_puct_gen79(
     };
 
     for wave in 0..s2_max_waves {
+        // A two-entry [base, wait] root may have one proven transition.
+        // Stage 1 still explores the continuations, but a paired trial
+        // against the very same arm cannot provide comparative evidence.
+        if contenders.is_empty() { break; }
         let elapsed_now = t0.elapsed().as_millis() as u64;
         let s2_elapsed = t_s2.elapsed().as_millis() as u64;
         // B5: In live wide-budget mode (`sim_cap == 0`), detect decisive endgame (`<= 5` active foes,
@@ -3221,6 +3225,22 @@ mod contact_coverage_tests {
         assert_eq!(b.queued_shots, source.queued_shots);
         assert_eq!(b.graves.infected, source.graves.infected);
         assert_eq!(b.graves.barrows, source.graves.barrows);
+    }
+
+    #[test]
+    fn a_single_distinct_root_explores_without_pairing_with_itself() {
+        let board = crate::procgen::generate_procedural_battle(77123, 1, 0, 1);
+        let uid = board.actors[..board.n_actors].iter()
+            .position(|a| a.side == 0 && a.alive() && !a.non_combatant()).unwrap();
+        let arm = CandidateAction::new(0,board.actors[uid].tile,-1,100);
+        let old = set_thread_puct_sim_cap(96);
+        let result = run_wave_batched_puct_gen79(
+            false,&[board.clone_public_belief(0,false)],16,uid,&[arm],&[1.0],0,77123,
+            Instant::now(),200,0,0.0,1,4,false,true,0,0);
+        set_thread_puct_sim_cap(old);
+        assert_eq!(result.cand_visits.len(),1);
+        assert!(result.cand_visits[0] > 0 && result.cand_q[0].is_finite());
+        assert_eq!(result.total_sims, result.cand_visits[0]);
     }
 
     #[test]
