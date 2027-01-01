@@ -39,12 +39,20 @@ def built_packages():
     import sys
     sys.path.insert(0, str(ROOT))
     import deploy
-    manifest = deploy.read_json(deploy.MANIFEST)
-    desired = deploy.desired_files(manifest, GAME / manifest["snapshot"], "modular", None)
+    import json
+    import re
+    import subprocess
     report = deploy.read_json(ROOT / "dist/modular/deployment.json")
     origin = report["origin"].get("commit")
-    if not origin:
+    if not isinstance(origin, str) or not re.fullmatch(r"[a-f0-9]{40}", origin):
         raise ValueError("A committed build is required for joint acceptance")
+    # A parallel checkout can have a different mod list from the tested build.
+    # Validate bytes against the manifest that actually produced the packages.
+    manifest = json.loads(subprocess.check_output(
+        ["git", "show", origin + ":manifest.json"], cwd=ROOT))
+    desired = deploy.desired_files(manifest, GAME / manifest["snapshot"], "modular", None)
+    if deploy.read_json(ROOT / "dist/modular/deployment.json") != report:
+        raise ValueError("Public build changed while reading its manifest")
     data = deploy.candidate.GAME / "data"
     paths = {p.name: p for p in data.glob("*.zip")}
     expected = {key: pair[1] for key, pair in desired.items()}
