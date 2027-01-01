@@ -258,7 +258,7 @@
 下载与反馈
 
 - 仓库：https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension 觉得有意思的话，欢迎点一个 GitHub star。
-- V6.5 主包、更新日志和可选音乐包：https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.5.0
+- V6.5 主包、更新日志和可选音乐包：https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.5.1
 - 问题反馈方式见主包内的「亡灵主宰mod反馈地址.txt」。
 
 本包为社区模组、汉化与个人原创、修改的整合合集。感谢 Reforged 重铸团队与所有第三方模组作者。

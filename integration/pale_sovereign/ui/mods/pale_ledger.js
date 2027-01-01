@@ -13,6 +13,18 @@
     function spaced(s) { s = String(s || ""); return s.length <= 6 ? s.split("").join(" ") : s; }
     function range(r) { return r[0] === r[1] ? String(r[0]) : r[0] + "–" + r[1]; }
 
+    // 在一组条目里只高亮 el。引擎有时不重算换过样式类的元素，旧条目会一直亮着，所以把变动的元素重建一次
+    function mark(all, el) {
+        var box = el.parent(), top = box.scrollTop(), old = all.filter(".is-on").not(el);
+        old.removeClass("is-on");
+        old.add(el.addClass("is-on")).each(function () {
+            this.style.display = "none";
+            this.offsetHeight;
+            this.style.display = "";
+        });
+        if (box.scrollTop() !== top) box.scrollTop(top);
+    }
+
     // ---------------- 外框 ----------------
 
     P.ensurePaleFrame = function () {
@@ -190,7 +202,7 @@
     // ---------------- 营地首页 ----------------
 
     VIEWS.HOME = function (ui, d) {
-        var self = this, home = d.home, i, k, html = "", acts = [];
+        var self = this, home = d.home, i, k, html = "", acts = [], tabs = [];
         if (!home) return;
         function act(x) { acts.push(x); return ' data-act="' + (acts.length - 1) + '"'; }
         var h = home.hero, souls = "";
@@ -226,7 +238,7 @@
             html += "</div>";
         } else {
             // 立誓后分两页，每页左右各一组；页签上的数字是该页条目角标之和
-            var tabs = "", cols = "";
+            var cols = "";
             for (i = 0; i < home.groups.length; i += 2) {
                 var count = 0, names = [];
                 for (r = i; r < i + 2 && r < home.groups.length; ++r) {
@@ -239,9 +251,9 @@
                     }
                     cols += "</div>";
                 }
-                tabs += '<div class="pl-page" data-p="' + i / 2 + '">' + esc(names.join("与")) + (count ? "<em>" + count + "</em>" : "") + "</div>";
+                tabs.push(esc(names.join("与")) + (count ? "<em>" + count + "</em>" : ""));
             }
-            html += '<div class="pl-pages">' + tabs + "</div>" + cols;
+            html += '<div class="pl-pages"></div>' + cols;
         }
         ui.main.html(html + "</div>");
         if (d.fhVisible) {
@@ -258,23 +270,23 @@
         function say(a) { ui.hint.html("<b>" + esc(a.name) + "</b>" + esc(a.desc) + (a.off ? '<em>现在不能办：' + esc(a.off) + "。</em>" : "")); }
         var all = ui.main.find(".pl-item"), items = all, at = -1;
         function flip(n) {
+            // 页签整条重建：只换样式类时，引擎有时不重算样式，会一直亮着旧页签
+            var strip = "";
+            for (var t = 0; t < tabs.length; ++t) strip += '<div class="pl-page' + (t === n ? " is-on" : "") + '" data-p="' + t + '">' + tabs[t] + "</div>";
             ui.homePage = n;
-            ui.main.find("[data-p]").each(function () {
-                var on = +$(this).attr("data-p") === n;
-                if ($(this).hasClass("pl-page")) $(this).toggleClass("is-on", on);
-                else $(this).toggle(on);
-            });
+            ui.main.find(".pl-pages").html(strip);
+            ui.main.find(".pl-group[data-p]").each(function () { $(this).toggle(+$(this).attr("data-p") === n); });
             items = ui.main.find('.pl-group[data-p="' + n + '"] .pl-item');
-            all.removeClass("is-on");
+            mark(all, $());
             at = -1;
         }
         function focus(n) {
             at = n;
-            items.removeClass("is-on").eq(n).addClass("is-on");
+            mark(items, items.eq(n));
             say(acts[+items.eq(n).attr("data-act")]);
         }
-        all.on("mouseenter", function () { focus(items.index(this)); });
-        ui.main.find(".pl-page").on("click", function () { flip(+$(this).attr("data-p")); });
+        all.on("mouseenter", function () { if (items.index(this) !== at) focus(items.index(this)); });
+        ui.main.find(".pl-pages").on("click", ".pl-page", function () { flip(+$(this).attr("data-p")); });
         if (!start) flip(ui.homePage || 0);
         ui.main.find("[data-act]").on("click", function () { run(acts[+$(this).attr("data-act")]); });
         ui.hint.html("把鼠标移到条目或资源上看说明" + (start ? "" : "，灰色条目会写明原因") + "。<br/>按 B 打开或离开营地，" + (start ? "方向键选择" : "左右方向键翻页，上下选择") + "，回车进入，Esc 离开。");
@@ -361,7 +373,8 @@
 
         function select(id) {
             pick = id;
-            list.find(".pl-unit").removeClass("is-on").filter('[data-id="' + id + '"]').addClass("is-on");
+            var rows = list.find(".pl-unit");
+            mark(rows, rows.filter('[data-id="' + id + '"]'));
             var u = unit();
             choice = u && u.choices.length ? u.choices[0].key : "";
             drawCard();
@@ -436,7 +449,7 @@
                 var key = $(this).attr("data-c");
                 if (key === choice) return;
                 choice = key;
-                card.find(".pl-way").each(function () { $(this).toggleClass("is-on", $(this).attr("data-c") === key); });
+                mark(card.find(".pl-way"), $(this));
                 card.find(".pl-compare").html(compareHtml(u));
             }).on("click", function () { if (u.status !== "level") self.goPaleLedger("tier_confirm", u.id, $(this).attr("data-c")); });
             card.find(".pl-act").on("click", function () { var a = acts[+$(this).attr("data-a")]; if (a[1]) a[3](); });
@@ -622,7 +635,7 @@
 
     // 其他文件里的视图（pale_craft.js）登记到同一张表
     P.paleViews = VIEWS;
-    P.paleTools = { esc: esc, pic: pic, plain: plain };
+    P.paleTools = { esc: esc, pic: pic, plain: plain, mark: mark };
 
     // 镜头移到登记地点后，在屏幕中央圈出那一格
     P.markPaleSite = function (name) {

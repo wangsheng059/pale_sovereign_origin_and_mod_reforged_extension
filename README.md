@@ -89,7 +89,7 @@ These notes document previous releases. Use the instructions and values above fo
 
 ## Downloads & Release Documentation
 
-[Download V6.5, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.5.0).
+[Download V6.5, the changelog and the optional soundtrack](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.5.1).
 
 - **Launcher and mods.** The client list contains two launcher files and 18 mod ZIPs. Preserve the folder structure and run `bb-launcher-gog.exe` from the game root.
 - **Optional soundtrack** includes 107 tracks. Rename the GitHub download to `亡灵主宰音乐包.zip` and place it intact in the game's `data` folder alongside the 18 main packages. It works without the older music mod. To return to your previous music, exit the game and remove the soundtrack ZIP.

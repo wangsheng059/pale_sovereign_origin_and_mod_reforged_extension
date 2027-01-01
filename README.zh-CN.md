@@ -89,7 +89,7 @@ Plan A 会按目标的头甲、身甲、抗性和坐骑判断击杀机会，给�
 
 ## 下载与 Release 附带资料
 
-[下载 V6.5 主包、更新日志和可选音乐包](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.5.0)。
+[下载 V6.5 主包、更新日志和可选音乐包](https://github.com/wangsheng059/pale_sovereign_origin_and_mod_reforged_extension/releases/tag/v6.5.1)。
 
 - **启动器和模组**　主包清单包含两个启动器和 18 个模组 ZIP（压缩包）。按目录结构放置，运行根目录的 `bb-launcher-gog.exe`。
 - **亡灵主宰独立配乐**内含 107 首曲目。从 GitHub 下载后改名为 `亡灵主宰音乐包.zip`，不要解压，放入游戏 `data` 目录，保留原有的 18 个主包文件。退出游戏后移走这个 ZIP 即可恢复先前的配乐。无需安装旧音乐包。

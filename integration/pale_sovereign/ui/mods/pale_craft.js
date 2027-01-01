@@ -90,7 +90,8 @@
         }
         function pick(n, keep) {
             at = n;
-            var row = rows[shown[n]], el = list.children().removeClass("is-on").eq(n).addClass("is-on");
+            var row = rows[shown[n]], el = list.children().eq(n);
+            P.paleTools.mark(list.children(), el);
             if (!row) { card.empty(); return; }
             mem.pick = name(row);
             card.html(cardHtml(row, ui.art)).find(".pl-act").on("click", press);
