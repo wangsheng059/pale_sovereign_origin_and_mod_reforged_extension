@@ -499,3 +499,89 @@ foreach (path in ::IO.enumerateFiles("scripts/factions/actions/"))
         }
     });
 }
+
+// Option A only: prevent drive_away_barbarians contracts from targeting neutral/truced North camps.
+// Accepted old-save contracts remain valid and rely on the existing break-truce button in frontier_ui.nut.
+F.isNorthNeutralCamp <- function(site)
+{
+    if (!this.northNeutral() || site==null) return false;
+    if (site instanceof ::WeakTableRef) site=site.get();
+    if (site==null || ::MSU.isNull(site) || !site.isAlive()) return false;
+    local fac=::World.FactionManager.getFaction(site.getFaction());
+    if (fac==null || fac.getType()!=::Const.FactionType.Barbarians) return false;
+    local h=this.of(site);
+    return (h!=null && h.Kind=="barbarian") || this.NorthCamps.find(site.getTypeID())!=null;
+};
+F.isBlockedNorthBarbarianContract <- function(_contract)
+{
+    if (!this.northNeutral() || _contract==null || ::MSU.isNull(_contract)) return false;
+    local ctype="";
+    try { ctype=_contract.getType(); } catch (e) { return false; }
+    if (ctype!="contract.drive_away_barbarians") return false;
+    try
+    {
+        if (this.isNorthNeutralCamp(_contract.m.Destination)) return true;
+    }
+    catch (e1) {}
+    try
+    {
+        if (this.isNorthNeutralCamp(_contract.m.Location)) return true;
+    }
+    catch (e2) {}
+    try
+    {
+        foreach (d in _contract.RF_getDestinations())
+            if (this.isNorthNeutralCamp(d)) return true;
+    }
+    catch (e3) {}
+    return false;
+};
+foreach (path in ::IO.enumerateFiles("scripts/factions/actions/"))
+{
+    if (::split(path,"/").top()!="drive_away_barbarians_action") continue;
+    S.Mod.hook(path,function(q)
+    {
+        q.onUpdate = @(__original) function(_faction)
+        {
+            if (F.northNeutral())
+            {
+                this.m.Score=0;
+                return;
+            }
+            return __original(_faction);
+        }
+        q.onExecute = @(__original) function(_faction)
+        {
+            if (F.northNeutral()) return;
+            return __original(_faction);
+        }
+    });
+}
+S.Mod.hook("scripts/contracts/contract_manager",function(q)
+{
+    q.addContract = @(__original) function(_contract,_isNewContract=true)
+    {
+        if (_isNewContract && F.isBlockedNorthBarbarianContract(_contract)) return;
+        return __original(_contract,_isNewContract);
+    }
+});
+S.Mod.hook("scripts/contracts/contracts/drive_away_barbarians_contract",function(q)
+{
+    q.isValid = @(__original) function()
+    {
+        if (!__original()) return false;
+        local isAct=false;
+        try
+        {
+            local act=::World.Contracts.getActiveContract();
+            isAct=(act!=null && !::MSU.isNull(act) && act.getID()==this.getID());
+        }
+        catch (e1) {}
+        if (!isAct)
+        {
+            try { if (this.isActive()) isAct=true; } catch (e2) {}
+        }
+        if (!isAct && F.isBlockedNorthBarbarianContract(this)) return false;
+        return true;
+    }
+});

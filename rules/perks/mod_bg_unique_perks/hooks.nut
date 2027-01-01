@@ -874,3 +874,104 @@ catch (eDr) {}
 		return __original(_properties);
 	};
 });
+
+// ---------------------------------------------------------------------------
+// Guard Reforged's event/contract nested-tooltip depth counter against leaks
+// when setScreen, buildText, or onPrepareVariables throws an exception.
+// Normal bucket with >mod_reforged places these wrappers strictly outside
+// mod_reforged/hooks/events/event.nut and mod_reforged/hooks/contracts/contract.nut.
+// ---------------------------------------------------------------------------
+::BGP.getEventNestingDepth <- function()
+{
+	try
+	{
+		if ("Reforged" in ::getroottable() && "NestedTooltips" in ::Reforged && "__IsApplyingNestingForEvents" in ::Reforged.NestedTooltips)
+			return ::Reforged.NestedTooltips.__IsApplyingNestingForEvents;
+	}
+	catch (e) {}
+	return null;
+};
+
+::BGP.restoreEventNestingDepth <- function( _saved )
+{
+	if (_saved == null)
+		return;
+	try
+	{
+		if (::Reforged.NestedTooltips.__IsApplyingNestingForEvents != _saved)
+			::Reforged.NestedTooltips.__IsApplyingNestingForEvents = _saved;
+	}
+	catch (e) {}
+};
+
+::BGP.HooksMod.hook("scripts/events/event", function(q)
+{
+	q.setScreen = @(__original) function( _screen )
+	{
+		local saved = ::BGP.getEventNestingDepth();
+		local ret = null;
+		try { ret = __original(_screen); }
+		catch (e) { ::BGP.restoreEventNestingDepth(saved); throw e; }
+		::BGP.restoreEventNestingDepth(saved);
+		return ret;
+	};
+
+	q.buildText = @(__original) function( _text )
+	{
+		local saved = ::BGP.getEventNestingDepth();
+		local ret = null;
+		try { ret = __original(_text); }
+		catch (e) { ::BGP.restoreEventNestingDepth(saved); throw e; }
+		::BGP.restoreEventNestingDepth(saved);
+		return ret;
+	};
+});
+
+::BGP.HooksMod.hookTree("scripts/events/event", function(q)
+{
+	q.onPrepareVariables = @(__original) function( _vars )
+	{
+		local saved = ::BGP.getEventNestingDepth();
+		local ret = null;
+		try { ret = __original(_vars); }
+		catch (e) { ::BGP.restoreEventNestingDepth(saved); throw e; }
+		::BGP.restoreEventNestingDepth(saved);
+		return ret;
+	};
+});
+
+::BGP.HooksMod.hook("scripts/contracts/contract", function(q)
+{
+	q.setScreen = @(__original) function( _screen, _restartIfAlreadyActive = true )
+	{
+		local saved = ::BGP.getEventNestingDepth();
+		local ret = null;
+		try { ret = __original(_screen, _restartIfAlreadyActive); }
+		catch (e) { ::BGP.restoreEventNestingDepth(saved); throw e; }
+		::BGP.restoreEventNestingDepth(saved);
+		return ret;
+	};
+
+	q.buildText = @(__original) function( _text )
+	{
+		local saved = ::BGP.getEventNestingDepth();
+		local ret = null;
+		try { ret = __original(_text); }
+		catch (e) { ::BGP.restoreEventNestingDepth(saved); throw e; }
+		::BGP.restoreEventNestingDepth(saved);
+		return ret;
+	};
+});
+
+::BGP.HooksMod.hookTree("scripts/contracts/contract", function(q)
+{
+	q.onPrepareVariables = @(__original) function( _vars )
+	{
+		local saved = ::BGP.getEventNestingDepth();
+		local ret = null;
+		try { ret = __original(_vars); }
+		catch (e) { ::BGP.restoreEventNestingDepth(saved); throw e; }
+		::BGP.restoreEventNestingDepth(saved);
+		return ret;
+	};
+});
