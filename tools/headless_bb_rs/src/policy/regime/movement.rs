@@ -368,7 +368,7 @@ pub(super) fn try_movement(
             let is_live_ranged_m = a.is_ranged() && !is_ranged_ammo_depleted(&a);
             let need_polearm_precontact_m = is_unsh_reach2_r && b.round <= 2 && engaged_allies_m == 0;
             let rng_threat_m = if is_live_ranged_m || need_polearm_precontact_m {
-                Some(crate::policy::RangedPinThreatMap::compute(b, uid, foes))
+                Some(ctx.pins(b))
             } else {
                 None
             };

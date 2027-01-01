@@ -46,6 +46,7 @@ use crate::hex::{can_aim, compute_reachable, has_los, zoc_count_at};
 use crate::state::*;
 
 mod abilities;
+mod backline;
 mod coordination;
 mod engagement;
 mod movement;
@@ -396,6 +397,10 @@ impl StepContext<'_> {
         count
     }
 
+    fn pins(&self, b: &FlatBattleState) -> &crate::policy::RangedPinThreatMap {
+        self.pins.get_or_init(|| crate::policy::RangedPinThreatMap::compute(b, self.uid, self.foes))
+    }
+
     fn front_line(&self, b: &FlatBattleState) -> &FrontLine {
         self.front.get_or_init(|| {
             let mut line = FrontLine { nearest_foe: 99, engaged: false, tiles: [0; MAX_ACTORS], len: 0 };
@@ -425,6 +430,7 @@ impl StepContext<'_> {
 struct StepContext<'a> {
     contacts: [std::cell::Cell<i8>; MAX_ACTORS],
     front: std::cell::OnceCell<FrontLine>,
+    pins: std::cell::OnceCell<crate::policy::RangedPinThreatMap>,
     uid: usize,
     regime: u8,
     a: FlatActor,
@@ -576,6 +582,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
     let ctx = StepContext {
         contacts: [const { std::cell::Cell::new(-1) }; MAX_ACTORS],
         front: std::cell::OnceCell::new(),
+        pins: std::cell::OnceCell::new(),
         uid,
         regime,
         a,
@@ -593,6 +600,9 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         if let Some(tile) = super::field_skills::best_night_tile(b, uid) {
             if super::field_skills::grant_night(b, uid, tile) { return 1; }
         }
+    }
+    if a.is_ranged() && backline::reposition(b, &ctx) {
+        return 1;
     }
     if let Some(result) = opening::try_equipment_and_rally(b, &ctx) {
         return result;
@@ -757,7 +767,7 @@ pub fn step_ordinary(b: &mut FlatBattleState, uid: usize, regime: u8) -> u8 {
         && a.wait_spent == 0
         && ((a.perks & PERK_DECISIVE) == 0 || b.round == 1)
         && b.tq_head < b.tq_tail
-        && crate::policy::has_pre_spearwall_yield_ally(b, uid, &foes);
+        && crate::policy::has_pre_spearwall_yield_ally(b, uid, &foes[..nf]);
     if !bypass_hold_for_fire && has_pre_spw_yield_r {
         return 2;
     }

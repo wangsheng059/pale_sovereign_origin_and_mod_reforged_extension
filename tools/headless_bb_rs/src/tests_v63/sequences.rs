@@ -897,3 +897,58 @@ fn a_grounded_follow_up_can_replace_an_airborne_target_without_losing_the_swing(
     assert_eq!(b.actors[0].ap, 3);
     assert_eq!(b.actors[1].hp, 1);
 }
+
+#[test]
+fn a_bow_compares_the_aimed_only_ring_before_selecting_a_quick_pair() {
+    let shooter = archer_with_two_shots(4);
+    let mut tank = unit(2, 1, 7, 4);
+    tank["rdef"] = json!(42);
+    tank["bArm"] = json!(200);
+    tank["bArmMax"] = json!(200);
+    let mut caster = unit(3, 1, 4, 11);
+    caster["hp"] = json!(4);
+    caster["rdef"] = json!(-10);
+    let mut restricted = shooter.clone();
+    restricted["skTgtOk"] = json!({"actives.aimed_shot": [2]});
+    let mut blocked = board(vec![restricted, tank.clone(), caster.clone()], vec![]);
+    let mut b = board(vec![shooter, tank, caster], vec![]);
+    b.actors[2].skills |= SK_RAISE_UNDEAD;
+    blocked.actors[2].skills |= SK_RAISE_UNDEAD;
+    b.expected_afterstate_mode = true;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert_eq!(b.actors[0].ap, 2);
+    assert_eq!(b.actors[1].body_arm, 200);
+    assert!(b.actors[2].hp < 4);
+    // A live whitelist is a hard limit even for a near-certain kill.
+    assert!(!blocked.is_root_skill_target_ok(0, Some(1), SSID_AIMED_SHOT, 2));
+    blocked.expected_afterstate_mode = true;
+    assert_eq!(step_actor_regime(&mut blocked, 0, REGIME_DEFAULT), 1);
+    assert_eq!(blocked.actors[2].hp, 4);
+}
+
+#[test]
+fn a_backliner_spends_the_last_step_on_safety_and_does_not_flee_from_a_net() {
+    let mut u = archer_with_two_shots(3);
+    u["ap"] = json!(2);
+    u["priorUse"] = json!(true);
+    let mut b = board(vec![u, unit(2, 1, 4, 5)], vec![]);
+    let mut safe = b.fast_clone(64);
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert!(b.map.tile_dist(b.actors[0].tile, b.actors[1].tile) >= 3);
+    assert_eq!(b.actors[0].ap, 0);
+    safe.actors[1].effects |= EFF_NET;
+    let origin = safe.actors[0].tile;
+    let _ = step_actor_regime(&mut safe, 0, REGIME_DEFAULT);
+    assert_eq!(safe.actors[0].tile, origin);
+}
+
+#[test]
+fn an_archer_keeps_a_paid_attack_if_retreat_would_consume_it() {
+    let mut u = archer_with_two_shots(1);
+    u["ap"] = json!(4);
+    let mut b = board(vec![u, unit(2, 1, 4, 5)], vec![]);
+    let origin = b.actors[0].tile;
+    assert_eq!(step_actor_regime(&mut b, 0, REGIME_DEFAULT), 1);
+    assert_eq!(b.actors[0].tile, origin);
+    assert_eq!(b.actors[0].ammo, 0);
+}

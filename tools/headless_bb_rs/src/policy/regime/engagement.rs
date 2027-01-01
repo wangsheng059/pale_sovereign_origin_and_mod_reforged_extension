@@ -204,7 +204,7 @@ pub(super) fn try_attacks_and_walls(
                 0
             };
             if max_pre_mv_ap >= 2 {
-                let rng_tm_e = crate::policy::RangedPinThreatMap::compute(b, uid, foes);
+                let rng_tm_e = ctx.pins(b);
                 if !rng_tm_e.any_threat(a.tile) {
                     let rg_r2 = compute_reachable(b, uid, max_pre_mv_ap);
                     let mut best_rt: i16 = -1;

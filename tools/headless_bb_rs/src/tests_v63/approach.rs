@@ -210,7 +210,13 @@ fn mud_changes_the_next_order_not_the_second_edge_of_a_paid_route() {
     assert_eq!(second.best_ap[dest as usize], 4);
     // If a separate move starts in mud its quote includes the modifier
     // all the way to the new endpoint.
-    assert_eq!(crate::hex::compute_reachable(&b, 0, 8).best_ap[dest as usize + 1], 8);
+    assert_eq!(
+        crate::hex::compute_reachable(&b, 0, 8).best_ap[dest as usize + 1],
+        8
+    );
     b.round += 2;
-    assert_eq!(crate::hex::compute_reachable(&b, 0, 4).best_ap[dest as usize + 1], 4);
+    assert_eq!(
+        crate::hex::compute_reachable(&b, 0, 4).best_ap[dest as usize + 1],
+        4
+    );
 }
