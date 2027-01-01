@@ -2710,9 +2710,17 @@ fn parse_live_public_value_inner(
             }
         } else {
             state.active_uid = if root_uid < state.n_actors { root_uid as i16 } else { -1 };
-            // Reconstruct remaining turn queue (`tq`) strictly from public payload when non-empty;
-            // Gen 86 P0 fix: if `tq` is absent OR empty (`[]`) while other living combatants still have
-            // `is_turn_done == 0`, force canonical initiative fallback and increment `LIVE_TQ_FALLBACK_COUNT`.
+            // An active turn bar can end at the root even when a new summon has
+            // AP and no turnDone bit. Only trust an explicit empty tail witnessed
+            // for this exact live actor and round. Older or incomplete packets
+            // still need the Gen 86 initiative fallback.
+            let observed_tail = !state.is_mirror && root_id_match >= 0 && root_uid < state.n_actors
+                && state.actors[root_uid].side == 0 && state.actors[root_uid].turn_started != 0
+                && v.get("tq").and_then(Value::as_array).is_some_and(Vec::is_empty)
+                && v.get("tqEmptyAt").and_then(Value::as_array).is_some_and(|stamp| {
+                    stamp.len() == 2 && stamp[0].as_i64() == Some(root_id_match)
+                        && stamp[1].as_u64() == Some(u64::from(state.round))
+                });
             let any_other_pending = (0..state.n_actors).any(|j| {
                 if j == root_uid {
                     return false;
@@ -2739,7 +2747,7 @@ fn parse_live_public_value_inner(
                     }
                 }
             }
-            if state.tq_head == state.tq_tail && any_other_pending {
+            if !observed_tail && state.tq_head == state.tq_tail && any_other_pending {
                 LIVE_TQ_FALLBACK_COUNT.fetch_add(1, Ordering::Relaxed);
                 let mut pend: Vec<(u8, f32, i64, usize)> = Vec::with_capacity(state.n_actors);
                 for j in 0..state.n_actors {

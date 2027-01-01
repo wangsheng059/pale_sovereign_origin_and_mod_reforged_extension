@@ -248,6 +248,11 @@ fn normalize_live_json(payload: &Value) -> Result<(Value, usize, Vec<Value>, i64
         if let Some(tqp) = payload.get("tqPart") {
             live_obj["tqPart"] = tqp.clone();
         }
+        // Only the live actor serializer can witness an actual last activation.
+        // The compact compatibility protocol has no active-turn observation.
+        if let Some(stamp) = payload.get("tqEmptyAt") {
+            live_obj["tqEmptyAt"] = stamp.clone();
+        }
         if let Some(ism) = payload.get("is_mirror") {
             live_obj["is_mirror"] = ism.clone();
         }
@@ -2081,6 +2086,48 @@ mod tests {
     use super::*;
     use headless_bb_rs::policy::generate_candidates_unpruned_rs;
     use headless_bb_rs::state::parse_live_public_value_with_skill_maps;
+
+    #[test]
+    fn witnessed_tail_excludes_unqueued_summons_but_keeps_second_wind_and_legacy_fallback() {
+        let mut request = json!({
+            "w":16,"h":16,"round":2,"rootId":100,"tq":[],"tqPart":true,"tiles":[],
+            "actors":[
+                {"id":100,"side":0,"x":5,"y":6,"hp":35,"hpMax":70,"ap":7,"apMax":9,
+                 "turnStarted":1,"fat":0,"fatMax":90},
+                {"id":101,"side":0,"x":5,"y":5,"hp":70,"hpMax":70,"ap":9,"apMax":9},
+                {"id":200,"side":1,"x":8,"y":6,"hp":70,"hpMax":70,"ap":0,"turnDone":1}
+            ]
+        });
+        let inspect = |input: &Value| {
+            let (wire, uid, _, _, _) = normalize_live_json(input).unwrap();
+            let (b, root, _) = parse_live_public_value_with_skill_maps(&wire, 910).unwrap();
+            assert_eq!(uid, root);
+            assert_eq!(b.actors[1].ap, 9);
+            (b.tq_tail - b.tq_head, b.may_defer(root))
+        };
+        assert_eq!(inspect(&request), (1, true));
+        for stale in [json!([101,2]), json!([100,1]), json!([100]), json!(true)] {
+            request["tqEmptyAt"] = stale;
+            assert_eq!(inspect(&request), (1, true));
+        }
+        request["tqEmptyAt"] = json!([100,2]);
+        assert_eq!(inspect(&request), (0, false));
+        request["tqPart"] = json!(false);
+        assert_eq!(inspect(&request), (0, false));
+        request["tq"] = json!([101]);
+        assert_eq!(inspect(&request), (1, true));
+        request.as_object_mut().unwrap().remove("tq");
+        assert_eq!(inspect(&request), (1, true));
+        request["tq"] = json!([]);
+        request["actors"][0]["turnStarted"] = json!(0);
+        assert_eq!(inspect(&request), (1, true));
+        request["actors"][0]["turnStarted"] = json!(1);
+        request["actors"][0]["ap"] = json!(1);
+        request["actors"][0]["hasSWind"] = json!(true);
+        assert_eq!(inspect(&request), (0, true));
+        request["actors"][0]["ws"] = json!(1);
+        assert_eq!(inspect(&request), (0, false));
+    }
 
     #[test]
     fn http_payload_forwards_miasma_and_infected_tiles() {
