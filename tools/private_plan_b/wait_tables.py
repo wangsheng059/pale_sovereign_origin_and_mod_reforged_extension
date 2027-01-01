@@ -18,8 +18,22 @@ def inspect(folder, name):
     accepted = {}
     actors = {}
     trial_modes = {}
+    limit = info.get("fixture",{}).get("rounds",6)
+    interval, issued, shadow_returned, after = {}, {}, set(), set()
     for index, trial in enumerate(log.split("[PrivatePB] trial ")[1:]):
         trial_modes[index] = int(trial.split()[0])
+        trial, _, tail = trial.partition("[PrivatePB] stat ")
+        after.update(int(q) for q in re.findall(r"\[PrivatePB\] reply (\d+) ",tail))
+        bounds = re.search(r"\[PrivatePB\] requestWindow (\d+) (\d+)",trial)
+        if bounds:
+            first, last = map(int, bounds.groups())
+            assert first <= last and (trial_modes[index] or first == last)
+            for q in range(first+1,last+1):
+                assert q not in interval
+                interval[q] = index
+        for q in re.findall(r"\[PrivatePB\] pet=\d+ request=(\d+)",trial):
+            issued[int(q)] = index
+        shadow_returned.update(int(q) for q in re.findall(r"\[PrivatePB\] shadow=(\d+) B=",trial))
         for actor in re.findall(r"\[PrivatePB\] wt \d+ (\d+) true ",trial):
             actors[int(actor)] = index
         for rid,actor,rnd,kind,mat,flag in re.findall(
@@ -41,7 +55,7 @@ def inspect(folder, name):
         rid,actor,rnd = r["req_id"],r["actor_id"],r["round"]
         chk = (r["chosen"]["kind"],r["root_ap"],actor,rnd)
         assert chk == (b["action_kind_id"],b["root_ap"],b["root_id"],b["round"]), (name,rid)
-        trial = actors.get(actor)
+        trial = interval.get(rid, issued.get(rid, actors.get(actor)))
         if rid in accepted:
             trial,who,turn,kind,mat,flag = accepted[rid]
             if kind is not None:
@@ -49,6 +63,11 @@ def inspect(folder, name):
             assert actor == who, (name,rid,actor,who)
             # Late replies can arrive after a new round. The audit records that rejection separately.
         mode = trial_modes.get(trial,-1)
+        # Keep all boards for reproducibility, but separate inter-trial
+        # traffic and receipts arriving after the scored window.
+        outside = rnd > limit or (bool(interval) and rid not in interval)
+        if outside:
+            mode = -2
         live = b["live"]
         unit = next(a for a in live["actors"] if a["id"] == actor)
         legal = [c["skill_id"] for c in r["table1_live_legal"]]
@@ -65,6 +84,13 @@ def inspect(folder, name):
                              baseProbeAvailable="base_probe" in r,
                              onlyRawBaseWait=sorted(cands)==[0,1],
                              twoWithoutAlternative=sorted(cands)==[0,1] and prior in (None,0,1,57))
+        if outside:
+            predicates["outsideTrial"] += 1
+        if rid in after:
+            predicates["lateReply"] += 1
+        if mode == 3:
+            predicates["shadowSent"] += rid in accepted
+            predicates["shadowReceived"] += rid in shadow_returned
         actions = [s for s in legal if not s.startswith("__")]
         can_act = any(k not in (0,1,57) for k in cands) or prior not in (None,0,1,57)
         missing = ""
@@ -73,13 +99,14 @@ def inspect(folder, name):
             predicates["menuButNoNamedImmediate"] += bool(actions)
         if "__wait__" in legal and 1 not in cands and prior != 1:
             q = live.get("tq",[])
+            wind = unit.get("hasSWind") and unit["ap"] < min(4,unit.get("apMax",9))
             if 1 in raw:
                 missing = "pruned"
             elif unit.get("ws"):
                 missing = "spent"
-            elif not any(u != actor for u in q) and not unit.get("hasSWind"):
+            elif not any(u != actor for u in q) and not wind:
                 missing = "last"
-            elif unit["ap"] < 2 and not unit.get("hasSWind"):
+            elif unit["ap"] < 2 and not wind:
                 missing = "lowAP"
             elif not any(a["side"] != unit["side"] and a["hp"]>0 for a in live["actors"]):
                 missing = "noEnemy"
@@ -122,7 +149,8 @@ def inspect(folder, name):
         yield dict(name=name,trial=trial,mode=mode,id=rid,root=actor,round=rnd,ap=r["root_ap"],
                    queue=live.get("tq",[]),eligible="__wait__" in legal,missing=missing,
                    actions=actions,base=prior,candidates=cands,chosen=chosen,override=b["override_active"],
-                   materialized=b["base_materialized"],received=rid in accepted,statuses=statuses,
+                   materialized=b["base_materialized"],received=rid in (shadow_returned if mode==3 else accepted),
+                   afterWindow=outside,lateReply=rid in after,statuses=statuses,
                    followWait=follow_wait,followReceipts=follow_receipts,
                    counts=predicates)
 
@@ -133,6 +161,8 @@ def join(folder, names):
     for row in rows:
         counts = row.pop("counts")
         stats[str(row["mode"])].update(counts)
+        if not row["afterWindow"]:
+            stats["inWindow"].update(counts)
         stats["all"].update(counts)
     return dict(stats=stats,rows=rows)
 

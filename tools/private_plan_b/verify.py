@@ -147,6 +147,25 @@ def generate(modes, rounds, offline, drop=False, party="mixed", wait_trace=False
                           'c.ok(!PF.Rollout.ServerOnline && stats.actions>0, "offline fallback after shutdown")')
     if wait_trace:
         from client import once
+        # An old agent can finish another think() after a round-capped
+        # fixture ends. Do not let it use the restored user's mode between
+        # tests. This override lives in the temporary observer package only.
+        src = once(src, "    local jobs = [];", '''    local betweenTrials = false;
+    local selectedMode = PF.privateMode;
+    PF.privateMode = function() {
+        if (betweenTrials || (bench.Active && ::Time.getRound() > LAST_OBSERVED_ROUND)) return 0;
+        return selectedMode.call(this);
+    };
+    local jobs = [];'''.replace("LAST_OBSERVED_ROUND",str(rounds)))
+        src = once(src, "local activeMode = PF.Private.Modes[job.Mode];", '''betweenTrials = false;
+            local firstRequest = PF.PlanB.NextReqID;
+            local activeMode = PF.Private.Modes[job.Mode];''')
+        src = once(src, "option.Value = originalMode;", '''local lastRequest = PF.PlanB.NextReqID;
+                ::logInfo("[PrivatePB] requestWindow " + firstRequest + " " + lastRequest);
+                if (job.Mode == 0) c.eq(lastRequest,firstRequest,"Plan A issued no request IDs");
+                betweenTrials = true;
+                option.Value = originalMode;
+                PF.privateModeSync();''')
         src = once(src, "Form=formations[0], Seed=37001", f"Form=formations[{formation}], Seed={seed}")
         if party in SERIES:
             tests = SERIES[party]

@@ -17,6 +17,8 @@ def next_events(trial):
         words = line.removeprefix("[PrivatePB] ").split()
         if not words:
             continue
+        if words[0] == "stat":
+            break
         if words[0] == "reply":
             _, rid, actor, rnd, kind, _, _ = words
             key = rnd, actor

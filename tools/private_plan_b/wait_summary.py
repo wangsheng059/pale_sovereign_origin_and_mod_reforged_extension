@@ -17,6 +17,7 @@ def summarize(log):
         paid, hits = set(), set()
         zero_hp, opening_ap, before_wait = {True:set(),False:set()}, {}, {}
         last_slot = set()
+        closed = False
         def drop(key, reason):
             if key in suggestions:
                 counts[suggestions.pop(key)+reason] += 1
@@ -25,8 +26,11 @@ def summarize(log):
             if not words:
                 continue
             if words[0] == "stat":
+                closed = True
                 k, v = words[1].split("=")
                 stats[k] = int(v) if v.lstrip("-").isdigit() else v
+            elif closed:
+                continue
             elif words[0] == "reply":
                 _, req, actor, rnd, kind, mat, override = words
                 drop((rnd,actor), "Superseded")
