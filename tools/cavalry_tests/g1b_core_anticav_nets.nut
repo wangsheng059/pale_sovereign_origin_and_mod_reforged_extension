@@ -295,9 +295,13 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.eq(slay.onVerifyTarget(atk.getTile(), specCav.getTile()), false, "slay rejects spectral mount");
 
                 // 2-tile 2H without mastery: -15 hit at 1 tile, 0 at 2 tiles; with polearm mastery: 0 at 1 tile!
-                // Isolate from Reforged rf_reach so we measure pure pale_slay_mount adjacent penalty against the same target `cav` at 1 vs 2 tiles.
+                // Isolate from Reforged rf_reach and rf_polearm_adjacency (0.10.1 evaluates adjacency immediately in buildPropertiesForUse)
+                // so we measure pure pale_slay_mount adjacent penalty against the same target `cav` at 1 vs 2 tiles.
                 atk.getBaseProperties().IsAffectedByReach = false;
                 atk.getSkills().update();
+                local poleAdj = atk.getSkills().getSkillByID("special.rf_polearm_adjacency");
+                local savedAdj = poleAdj != null ? poleAdj.m.__MeleeSkillModifier : null;
+                if (poleAdj != null) poleAdj.m.__MeleeSkillModifier = 0;
                 local pAdjNoM = atk.getSkills().buildPropertiesForUse(slay, cav);
                 T.placeAt(atk, _arena.X + 1, _arena.Y + 3); // 2 tiles from cav at (_arena.X + 3, _arena.Y + 3)
                 local pFarNoM = atk.getSkills().buildPropertiesForUse(slay, cav);
@@ -307,8 +311,10 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                 c.approx(pAdjNoM.HitChance[::Const.BodyPart.Body], 100.0, 0.01, "slay body chance == 100");
                 atk.getSkills().add(::new("scripts/skills/perks/perk_mastery_polearm"));
                 atk.getSkills().update();
+                if (poleAdj != null) poleAdj.m.__MeleeSkillModifier = 0;
                 local pAdjWithM = atk.getSkills().buildPropertiesForUse(slay, cav);
                 c.approx(pFarNoM.MeleeSkill - pAdjWithM.MeleeSkill, 0.0, 0.2, "2-tile 2H slay with matching mastery has 0 adjacent penalty");
+                if (poleAdj != null) poleAdj.m.__MeleeSkillModifier = savedAdj;
 
                 // Mount attacker -> slay immediately forbidden & hidden; dismount -> immediately restored!
                 M.attach(atk, M.newRecord("warhorse", { SkipTraits = true }));

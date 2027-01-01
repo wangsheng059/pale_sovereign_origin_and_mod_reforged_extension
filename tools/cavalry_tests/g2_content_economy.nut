@@ -1400,10 +1400,12 @@ mod.queue([">mod_msu", ">mod_local_rules", ">mod_modular_vanilla", ">mod_reforge
                     c.approx(pSerp.DamageTotalMult / pFoot.DamageTotalMult, 1.15, 0.02, "necropolis_ride +15% vs Serpent");
                     c.approx(pWolf.DamageTotalMult / pFoot.DamageTotalMult, 1.00, 0.02, "necropolis_ride EXCLUDES Direwolf (0% bonus)");
                     // Poisoned target: +5% MeleeSkill & +10% damage!
+                    // Snapshot baseline after adjacent monster spawns (0.10.1 evaluates rf_polearm_adjacency in buildPropertiesForUse).
+                    local pPrePois = nk.getSkills().buildPropertiesForUse(strikeSk, hrAtk);
                     MC.applyMountStatus(hrAtk, "mount_serpent_venom");
                     local pPois = nk.getSkills().buildPropertiesForUse(strikeSk, hrAtk);
-                    c.eq(pPois.MeleeSkill - pFoot.MeleeSkill, 5, "necropolis_ride +5% MeleeSkill vs poisoned target");
-                    c.approx(pPois.DamageTotalMult / pFoot.DamageTotalMult, 1.10, 0.02, "necropolis_ride +10% melee dmg vs poisoned target");
+                    c.eq(pPois.MeleeSkill - pPrePois.MeleeSkill, 5, "necropolis_ride +5% MeleeSkill vs poisoned target");
+                    c.approx(pPois.DamageTotalMult / pPrePois.DamageTotalMult, 1.10, 0.02, "necropolis_ride +10% melee dmg vs poisoned target");
 
                     // Serpent mount: MountFatMax=68, MountFatRec=10, Sand & RoughGround == FlatGround, Charge AP = weapon-1 AP + 1 (no venom), Serpent Bite 3 AP / 12 MF / applies venom!
                     local srRec = M.newRecord("necroserpent", { SkipTraits = true });
